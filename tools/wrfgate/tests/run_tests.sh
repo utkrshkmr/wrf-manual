@@ -71,6 +71,7 @@ ok "outside the maps -> blocked"      "[ \$(plan T1 KILO_2024 status) = blocked 
 ok "no coordinates -> blocked"        "[ \$(plan T1 LIMA_2024 status) = blocked ]"
 ok "too large without extent -> blocked" "[ \$(plan T1 MIKE_2024 status) = blocked ]"
 ok "no terrain under the fire -> blocked" "[ \$(plan T1 NOVEMBER_2024 status) = blocked ]"
+ok "missing sheet -> one-line message" "wrf-batch plan /nonexistent.xlsx 2>&1 | grep -q '^no such file'"
 ok "end before start -> blocked"      "[ \$(plan T1 PAPA_2024 status) = blocked ]"
 ok "fuel release older than the fire" "[ \$(plan T1 ALPHA_2024 fuel) = LF2023 ] && [ \$(plan T1 ECHO_2025 fuel) = LF2024 ] && [ \$(plan T1 GOLF_2018 fuel) = LF2016 ] && [ \$(plan T1 BRAVO_2023 fuel) = LF2022 ]"
 ok "older-fuel note for 2021/2022"    "grep -q 'older fuel map *3 fires' $B/PLAN.txt"

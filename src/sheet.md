@@ -55,7 +55,7 @@ The header row can be anywhere in the first 30 rows; titles above it are fine. C
 | the end time is not after the ignition | blocked | Correct the times |
 | ignition … is outside the area the fuel and terrain maps cover | blocked | Check the coordinates (a missing minus sign on the longitude is the usual cause). The maps cover California |
 | fire area … is over the limit of 811 | blocked | The fire is too large for the estimate from acres. Add the four extent columns for that row, or give it a `Sim_Hours` and the extent it had reached by then. Raising `max_fire_cells` also works but such runs are very expensive |
-| the terrain map covers only N% of the fire area | blocked | The area crosses the edge of the terrain map (near Oregon, Nevada or Mexico). Give an extent that stays inside, or ask for a larger terrain map |
+| the terrain map is missing under N% of the fire area, over land | blocked | The area crosses the edge of the terrain map (near Oregon or Nevada). Give an extent that stays inside, or ask for a larger terrain map. Sea, and ground outside the fuel map, do not block a fire; the plan only notes them |
 | needs about N h of run time even on N nodes | blocked | Shorten the window with `Sim_Hours` |
 | no LANDFIRE release older than YEAR is installed | blocked | Ask for that release to be added, or name a layer in a `Fuel` column |
 | marked skip in the sheet | blocked | Nothing; that is what the column is for |

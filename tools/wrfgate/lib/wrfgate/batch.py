@@ -267,6 +267,8 @@ def namelist_input(e, cfg, start=None, restart=False, run_minutes=None, history=
 
 # ---------------------------------------------------------------- plan
 def cmd_plan(a):
+    if not os.path.isfile(a.sheet):
+        raise SystemExit(f"no such file: {a.sheet}")
     rows, found, unknown = sheet.read(a.sheet)
     name = a.name or re.sub(r"[^A-Za-z0-9_]+", "_", os.path.splitext(os.path.basename(a.sheet))[0]).strip("_")
     # lab-wide settings, then this batch's own from an earlier plan (so they stick), then --conf and --set
@@ -299,9 +301,12 @@ def cmd_plan(a):
             continue
         cov = planner.coverage(e)
         e["coverage"] = cov
-        t = cov.get("terrain_layer")
+        t, tl = cov.get("terrain_layer"), cov.get("terrain_missing_on_land")
         if isinstance(t, float) and t < 100:
-            e["blocked"].append(f"the terrain map covers only {t:.0f}% of the fire area (the area crosses the map's edge)")
+            if tl is None or tl > 0.5:
+                e["blocked"].append(f"the terrain map is missing under {(100 - t if tl is None else tl):.0f}% of the fire area, over land (the area crosses the map's edge)")
+            elif t < 99.5:
+                e["notes"].append(f"{100 - t:.0f}% of the fire area is sea or outside the fuel map; the terrain map has nothing there")
         f = cov.get("fuel_layer")
         if isinstance(f, float) and f < 80:
             e["review"].append(f"the fuel map covers only {f:.0f}% of the fire area")

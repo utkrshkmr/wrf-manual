@@ -204,9 +204,9 @@
 <td>The fire is too large for the estimate from acres. Add the four extent columns for that row, or give it a <code>Sim_Hours</code> and the extent it had reached by then. Raising <code>max_fire_cells</code> also works but such runs are very expensive</td>
 </tr>
 <tr>
-<td>the terrain map covers only N% of the fire area</td>
+<td>the terrain map is missing under N% of the fire area, over land</td>
 <td>blocked</td>
-<td>The area crosses the edge of the terrain map (near Oregon, Nevada or Mexico). Give an extent that stays inside, or ask for a larger terrain map</td>
+<td>The area crosses the edge of the terrain map (near Oregon or Nevada). Give an extent that stays inside, or ask for a larger terrain map. Sea, and ground outside the fuel map, do not block a fire; the plan only notes them</td>
 </tr>
 <tr>
 <td>needs about N h of run time even on N nodes</td>

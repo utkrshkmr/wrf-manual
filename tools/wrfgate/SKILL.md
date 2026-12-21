@@ -72,7 +72,7 @@ Read the output with the user:
   - *no ignition latitude/longitude*, *no ignition time*, *end time is not after the ignition*: fix the cells.
   - *outside the area the fuel and terrain maps cover*: wrong coordinates (often a missing minus sign on the longitude), or a fire outside California.
   - *fire area N x N cells is over the limit of 811*: the fire is too large for an area estimated from acres. Add the four extent columns for that row, or a `Sim_Hours` with the extent reached by then.
-  - *the terrain map covers only N% of the fire area*: the area crosses the map's edge (Oregon, Nevada, Mexico). Give an extent that stays inside.
+  - *the terrain map is missing under N% of the fire area, over land*: the area crosses the map's edge (Oregon, Nevada). Give an extent that stays inside. Sea does not block a fire.
   - *ignition point is N m outside the mapped perimeter* (review): the lab excludes ignition points over 200 m outside the perimeter. The user decides; it runs only if named with `--only` or with `--include-review`.
   - *the fuel map covers only N% of the fire area* (review): ocean or map edge; usually fine for coastal fires.
 - **compute**: the core-hour estimate. **output** and **weather**: disk space needed.

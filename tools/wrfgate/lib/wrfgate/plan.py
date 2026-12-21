@@ -320,15 +320,22 @@ def coverage(e, n=21):
     ys = np.linspace(-hy, hy, n)[:, None] + np.zeros((1, n)); xs = np.linspace(-hx, hx, n)[None, :] + np.zeros((n, 1))
     lat = e["center_lat"] + ys / 111.2
     lon = e["center_lon"] + xs / (111.2 * np.cos(np.radians(lat)))
-    out = {}
+    out, got = {}, {}
     for key in ("fuel_layer", "terrain_layer"):
         p = e.get(key)
         if p and os.path.exists(os.path.join(p, "index")):
             try:
                 v = WPSLayer(p).sample(lat, lon)
-                out[key] = round(float(np.isfinite(v).mean() * 100), 1)
+                got[key] = v
+                out[key] = float(np.isfinite(v).mean() * 100)
             except Exception as ex:
                 out[key] = f"error: {ex}"
+    if len(got) == 2:
+        # terrain missing over land (the fuel map has a land code there) is the terrain map's edge;
+        # terrain missing where the fuel map has nothing or open water (98) is sea or outside the country
+        f, z = got["fuel_layer"], got["terrain_layer"]
+        land = np.isfinite(f) & (f != 98)
+        out["terrain_missing_on_land"] = float((land & ~np.isfinite(z)).mean() * 100)
     return out
 
 
