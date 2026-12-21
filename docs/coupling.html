@@ -20,19 +20,17 @@
 <h4>Start here</h4><ol>
 <li><a href="index.html"><span class="n"></span><span>Overview</span></a></li>
 <li><a href="start.html"><span class="n">0</span><span>Set up (once)</span></a></li>
-<li><a href="newfire.html"><span class="n">1</span><span>Your own fire</span></a></li>
-</ol>
-<h4>Fires we have run</h4><ol>
-<li><a href="fire-eaton.html"><span class="n">2</span><span>Eaton 2025</span></a></li>
-<li><a href="fire-canyon.html"><span class="n">3</span><span>Canyon 2025</span></a></li>
-<li><a href="fire-cranston.html"><span class="n">4</span><span>Cranston 2018</span></a></li>
-<li><a href="fire-long.html"><span class="n">5</span><span>Long 2024</span></a></li>
+<li><a href="batch.html"><span class="n">1</span><span>Run a sheet of fires</span></a></li>
+<li><a href="sheet.html"><span class="n">2</span><span>What the sheet needs</span></a></li>
+<li><a href="status.html"><span class="n">3</span><span>Follow it and fix what stops</span></a></li>
+<li><a href="settings.html"><span class="n">4</span><span>Settings</span></a></li>
 </ol>
 <h4>Help</h4><ol>
-<li><a href="skill.html"><span class="n">6</span><span>AI chat helper</span></a></li>
+<li><a href="skill.html"><span class="n">5</span><span>AI chat helper</span></a></li>
 </ol>
 <h4>How it works</h4><ol>
-<li><a href="gates.html"><span class="n">7</span><span>The checks behind each step</span></a></li>
+<li><a href="how.html"><span class="n">6</span><span>What happens to each fire</span></a></li>
+<li><a href="gates.html"><span class="n">7</span><span>What each check tests</span></a></li>
 </ol>
 <h4>Advanced: research inputs</h4><ol>
 <li><a href="extend.html"><span class="n">8</span><span>Where each change goes</span></a></li>
@@ -99,7 +97,7 @@
 <h2 id="a-prescribed-heat-source">A prescribed heat source</h2>
 <p><code>fire_const_time</code> freezes the fire at that many seconds after the start; from then on each burning cell releases the constant fluxes <code>fire_const_grnhfx</code> (sensible, W/m²) and <code>fire_const_grnqfx</code> (latent). It separates the atmosphere's response to a known heat source from the fire's own spread.</p>
 <h2 id="running-the-variants">Running the variants</h2>
-<p>Each experiment is a copy of the fire's spec with one <code>&amp;fire</code> change, through gates C and D, then <code>wrf-submit</code> with a <code>--name</code> that says what changed (<code>--name oneway</code>, <code>--name feedback05</code>). One-way coupling (<code>fire_atm_feedback = 0</code>) is the usual first comparison: the difference between it and the baseline is the fire's own effect on its weather.</p>
+<p>Each experiment is a batch of its own: a copy of the template <code>namelist.input</code> with one <code>&amp;fire</code> change, planned with <code>--set base_namelist=…</code> and a <code>--name</code> that says what changed (<code>--name oneway</code>, <code>--name feedback05</code>). One-way coupling (<code>fire_atm_feedback = 0</code>) is the usual first comparison: the difference between it and the baseline is the fire's own effect on its weather.</p>
 <nav class="pager"><a class="prev" href="terrain.html"><small>Previous</small>Terrain and slope</a><a class="next" href="env.html"><small>Next</small>Environment and data</a></nav>
 <footer class="foot">Checked against the WRF 4.6.0 and WPS 4.6 source. Built from <code>src/coupling.md</code>.</footer>
 </article>

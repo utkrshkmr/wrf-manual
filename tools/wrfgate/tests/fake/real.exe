@@ -1,0 +1,25 @@
+#!/usr/bin/env python3
+import os, sys, glob, datetime as dt
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from fakelib import *
+t = nml("namelist.input")
+g = lambda n, i=0: vals(t, n)[i]
+s = dt.datetime(*[int(g(f"start_{k}")) for k in ("year", "month", "day", "hour", "minute", "second")])
+e = dt.datetime(*[int(g(f"end_{k}")) for k in ("year", "month", "day", "hour", "minute", "second")])
+m1 = sorted(glob.glob("met_em.d01.*")); m2 = sorted(glob.glob("met_em.d02.*"))
+need = int((e - s).total_seconds() // 3600) + 1
+if os.environ.get("FAKE_REAL_FAIL") or len(m1) < need or not m2:
+    open("rsl.error.0000", "w").write(f"-------------- FATAL CALLED ---------------\nfake real.exe: {len(m1)} of {need} met_em.d01 files\n"); sys.exit(1)
+for d, src in ((1, m1[0]), (2, m2[0])):
+    with Dataset(src) as a, Dataset(f"wrfinput_d{d:02d}", "w") as nc:
+        nc.setncattr("DX", float(a.getncattr("DX")))
+        nc.createDimension("Time", 1); char_times(nc, [s])
+        if d == 2:
+            f, z = np.asarray(a["NFUEL_CAT"][0]), np.asarray(a["ZSF"][0])
+            nc.createDimension("fy", f.shape[0]); nc.createDimension("fx", f.shape[1])
+            gy, gx = np.gradient(z, 25.0)
+            for nm, arr in (("NFUEL_CAT", f), ("ZSF", z), ("DZDXF", gx), ("DZDYF", gy), ("FMC_G", np.full(f.shape, 0.08))):
+                nc.createVariable(nm, "f4", ("Time", "fy", "fx"))[0] = arr
+with Dataset("wrfbdy_d01", "w") as nc:
+    nc.createDimension("Time", need - 1); char_times(nc, [s + dt.timedelta(hours=k) for k in range(need - 1)])
+open("rsl.error.0000", "w").write("d01 real_em: SUCCESS COMPLETE REAL_EM INIT\n")

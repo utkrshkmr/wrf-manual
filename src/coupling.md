@@ -26,4 +26,4 @@ By default the spread rate uses the wind at `fire_wind_height` (6.1 m, the 20 ft
 
 ## Running the variants
 
-Each experiment is a copy of the fire's spec with one `&fire` change, through gates C and D, then `wrf-submit` with a `--name` that says what changed (`--name oneway`, `--name feedback05`). One-way coupling (`fire_atm_feedback = 0`) is the usual first comparison: the difference between it and the baseline is the fire's own effect on its weather.
+Each experiment is a batch of its own: a copy of the template `namelist.input` with one `&fire` change, planned with `--set base_namelist=…` and a `--name` that says what changed (`--name oneway`, `--name feedback05`). One-way coupling (`fire_atm_feedback = 0`) is the usual first comparison: the difference between it and the baseline is the fire's own effect on its weather.

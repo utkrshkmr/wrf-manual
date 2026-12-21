@@ -1,6 +1,6 @@
 #!/bin/bash
 # Create a fire record: wrf-new-fire FIRE (--from-namelist FILE | --start T --end T --ignition T --lat X --lon Y) [--note TEXT] [--fuel-layer DIR] [--min-edge-km N] [--replace]
-source "$(dirname "$(readlink -f "$0")")/../lib/wrfgate.sh"
+source "$(dirname "$(readlink -f "$0")")/../../lib/wrfgate.sh"
 wg_start
 [[ $# -ge 1 && $1 != -* ]] || wg_die "usage: wrf-new-fire FIRE (--from-namelist FILE | --start 'YYYY-MM-DD HH:MM' --end ... --ignition ... --lat X --lon Y) [--replace]"
 FIRE=$1; shift

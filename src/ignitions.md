@@ -22,7 +22,7 @@ The variables are on the [fire model page](fire.html#ignition). Two staggered po
  fire_ignition_radius2     = 0, 50,
 ```
 
-Times are seconds from the run's start: work them out from the clock times (ignition − start), never by hand-guessing. The fire's record holds the first ignition; gate C checks **C11** (time) and **C12** (place) against it, and gate E checks that the first burning cell matches (**E05**, **E06**). A deliberately different ignition is a different experiment: make a new record for it with `wrf-new-fire FIRE_VARIANT …` rather than editing the original.
+Times are seconds from the run's start: work them out from the clock times (ignition − start), never by hand-guessing. The fire's record holds the first ignition; gate C checks **C11** (time) and **C12** (place) against it, and gate E checks that the first burning cell matches (**E05**, **E06**). A deliberately different ignition is a different experiment: give it its own row in the sheet, with its own name, rather than changing the original row.
 
 ## Start from an observed perimeter
 

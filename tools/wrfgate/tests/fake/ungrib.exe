@@ -1,0 +1,12 @@
+#!/usr/bin/env python3
+import os, sys, glob, datetime as dt
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from fakelib import *
+t = nml()
+s, e = when(vals(t, "start_date")[0]), when(vals(t, "end_date")[0])
+n = int((e - s).total_seconds() // 3600) + 1
+if len(glob.glob("GRIBFILE.*")) < n or not os.path.exists("Vtable"):
+    open("ungrib.log", "w").write(f"ERROR: {len(glob.glob('GRIBFILE.*'))} GRIB files linked for {n} times, or no Vtable\n"); sys.exit(1)
+for k in range(n):
+    open(f"FILE:{s + dt.timedelta(hours=k):%Y-%m-%d_%H}", "w").write("fake intermediate\n")
+open("ungrib.log", "w").write("!  Successful completion of program ungrib.exe  !\n")

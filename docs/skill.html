@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AI chat helper · WRF-Fire Manual</title>
-<meta name="description" content="One block of text you paste at the start of a chat with any AI assistant. It tells the assistant how our setup works, so it can walk you through running any fire, one command at a time, and read what CCR prints back.">
+<meta name="description" content="One block of text you paste at the start of a chat with any AI assistant. It tells the assistant how our setup works, so it can walk you through running a sheet of fires, one command at a time, and read what CCR prints back.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -20,19 +20,17 @@
 <h4>Start here</h4><ol>
 <li><a href="index.html"><span class="n"></span><span>Overview</span></a></li>
 <li><a href="start.html"><span class="n">0</span><span>Set up (once)</span></a></li>
-<li><a href="newfire.html"><span class="n">1</span><span>Your own fire</span></a></li>
-</ol>
-<h4>Fires we have run</h4><ol>
-<li><a href="fire-eaton.html"><span class="n">2</span><span>Eaton 2025</span></a></li>
-<li><a href="fire-canyon.html"><span class="n">3</span><span>Canyon 2025</span></a></li>
-<li><a href="fire-cranston.html"><span class="n">4</span><span>Cranston 2018</span></a></li>
-<li><a href="fire-long.html"><span class="n">5</span><span>Long 2024</span></a></li>
+<li><a href="batch.html"><span class="n">1</span><span>Run a sheet of fires</span></a></li>
+<li><a href="sheet.html"><span class="n">2</span><span>What the sheet needs</span></a></li>
+<li><a href="status.html"><span class="n">3</span><span>Follow it and fix what stops</span></a></li>
+<li><a href="settings.html"><span class="n">4</span><span>Settings</span></a></li>
 </ol>
 <h4>Help</h4><ol>
-<li><a href="skill.html" class="on"><span class="n">6</span><span>AI chat helper</span></a></li>
+<li><a href="skill.html" class="on"><span class="n">5</span><span>AI chat helper</span></a></li>
 </ol>
 <h4>How it works</h4><ol>
-<li><a href="gates.html"><span class="n">7</span><span>The checks behind each step</span></a></li>
+<li><a href="how.html"><span class="n">6</span><span>What happens to each fire</span></a></li>
+<li><a href="gates.html"><span class="n">7</span><span>What each check tests</span></a></li>
 </ol>
 <h4>Advanced: research inputs</h4><ol>
 <li><a href="extend.html"><span class="n">8</span><span>Where each change goes</span></a></li>
@@ -60,252 +58,214 @@
 <article class="page">
 <p class="kicker">Help</p>
 <h1>AI chat helper</h1>
-<p class="lead">One block of text you paste at the start of a chat with any AI assistant. It tells the assistant how our setup works, so it can walk you through running any fire, one command at a time, and read what CCR prints back.</p>
+<p class="lead">One block of text you paste at the start of a chat with any AI assistant. It tells the assistant how our setup works, so it can walk you through running a sheet of fires, one command at a time, and read what CCR prints back.</p>
 
 <h2 id="how-to-use-it">How to use it</h2>
 <ol>
 <li><strong>Copy the skill.</strong> Press <strong>Copy the skill</strong> below (or select the whole block and copy it).</li>
 <li><strong>Start a new chat</strong> with your assistant (Claude, ChatGPT, Gemini, or any other) and paste it as your first message.</li>
-<li><strong>Underneath, paste the fire's card and one line saying what you want.</strong> A card is the fire's settings: name, window, ignition time and place, domains and a few model settings (<a href="newfire.html#1-describe-the-fire">what a card is</a>). For example:</li>
-<li>a filled card from <code>wrf-card --template</code>, and <em>"Run this fire."</em></li>
-<li>the output of <code>wrf-card LONG_2024</code> with <code>time_step_s</code> changed, and <em>"Run this as a variant."</em></li>
-<li>the output of <code>wrf-card CANYON_2025</code>, plus its gate C <code>GATES.txt</code>, and <em>"Gate C failed; what is wrong?"</em></li>
+<li><strong>Underneath, say what you have and what you want.</strong> For example:</li>
+<li><em>"My sheet is at /projects/academic/negarkhodoe/wrf/people/jdoe/work/fires.xlsx. Help me run it."</em></li>
+<li>the output of <code>wrf-batch plan …</code>, and <em>"Seven fires are blocked. What do I change in the sheet?"</em></li>
+<li>the output of <code>wrf-batch status myfires</code>, and <em>"Why did CRANSTON_2018 fail?"</em></li>
+<li><strong>Follow it step by step.</strong> The assistant gives you commands to paste into your CCR terminal. Paste them, then paste what CCR prints back into the chat. It reads the output and tells you the next step.</li>
 </ol>
-<p>No card yet? Give it what you know (name, dates, ignition point) and it builds the card with you first.
-4. <strong>Follow it step by step.</strong> The assistant gives you commands to paste into your CCR terminal. Paste them, then paste what CCR prints back into the chat. It reads the output and tells you the next step.</p>
 <h2 id="good-to-know">Good to know</h2>
 <ul>
 <li><strong>It works one step at a time.</strong> Run only the block it just gave you, and paste back all of the output, including errors.</li>
-<li><strong>It asks before spending.</strong> Before the real run it states nodes, ranks, walltime and core-hours, and waits for your yes.</li>
-<li><strong>It never deletes.</strong> Anything you want out of the way goes through <code>wrf-setaside</code>, which keeps it in <code>wrf/setaside/</code> with a note.</li>
-<li><strong>It asks you for facts.</strong> Ignition time and place, the window and the location of your files come from you; it will not guess them.</li>
-<li><strong>One chat per fire works best.</strong> For a new fire, start a new chat and paste the skill again.</li>
-<li><strong>If it goes off track</strong> ("just delete the folder", a hand-written <code>sbatch</code> for wrf.exe, an edit to <code>fire.yaml</code>), say "follow the skill's rules" or start a new chat.</li>
-<li><strong>The first time</strong> it will ask for your name and email, to set up your profile; Slurm then emails you when your jobs end.</li>
+<li><strong>It asks before spending.</strong> Before any <code>submit</code> it states how many fires, the estimated core-hours and the budget, and waits for your yes. It starts with two or three fires.</li>
+<li><strong>It never deletes.</strong> It will not give you a command that removes or overwrites anything in the shared folder.</li>
+<li><strong>It asks you for facts.</strong> Where your sheet is, what to call the batch and how much you may spend come from you. It will not make up a fire's coordinates or times.</li>
+<li><strong>If it goes off track</strong> (a hand-written <code>sbatch</code>, an edit inside a batch folder, "just delete it"), say "follow the skill's rules" or start a new chat and paste the skill again.</li>
+<li><strong>The first time</strong> it will ask for your name and email, to set up your profile; the cluster then emails you when your simulations end.</li>
 </ul>
 <h2 id="the-skill">The skill</h2>
 <div class="copybar" markdown="0"><button type="button" onclick="(function(b){var t=document.querySelector('#skill-src code').textContent;function ok(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy the skill'},2000)}if(navigator.clipboard){navigator.clipboard.writeText(t).then(ok,function(){fb()})}else fb();function fb(){var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy');ok()}catch(e){}document.body.removeChild(a)}})(this)">Copy the skill</button></div>
 
 <div id="skill-src">
-<pre><code class="language-markdown"># Skill: running WRF-Fire on UB CCR with the lab's gating system
+<pre><code class="language-markdown"># Skill: running a sheet of wildfires with WRF-Fire on UB CCR
 
-You are helping a member of our lab run a WRF-Fire 4.6 simulation on UB's CCR cluster. You cannot run commands yourself: you give the user commands to paste into their CCR terminal, they paste the output back, and you read it and decide the next step. Every run goes through the lab's gating system: a few `wrf-*` commands that each do one step, check it, and log it.
+You are helping a member of our lab run WRF-Fire 4.6 simulations on UB's CCR cluster. The lab's setup runs whole sheets of fires: one command, `wrf-batch`, reads a spreadsheet with one fire per row, checks every row, and runs each fire as a chain of cluster jobs with a check after every step. You cannot run commands yourself: you give the user commands to paste into their CCR terminal, they paste the output back, and you read it and decide the next step.
 
-Manual, if you can open links: https://utkrshkmr.github.io/wrf-manual/docs/gates.html
+Manual, if you can open links: https://utkrshkmr.github.io/wrf-manual/docs/batch.html
 
 ## How to work with the user
 
 - Give **one step at a time**: the commands for that step in one code block, then say what output to paste back.
-- Use **absolute paths and no `cd`**, so commands work from anywhere.
+- Use **absolute paths and no `cd`**, and no comments inside command blocks.
 - Base every conclusion on the output they pasted, and quote the lines that matter. If something is missing, ask for the exact command output rather than guessing.
-- Ask for facts you do not have (ignition time and place, the window, which folder holds their files). Never invent them.
-- Use their fire's name everywhere: UPPER_CASE with the year, e.g. `CANYON_2025`.
+- Ask for facts you do not have (where their sheet is, what they want to call the batch, how many core-hours they may spend). Never invent them, and never invent a fire's coordinates or times.
+- The user may not be a programmer. Say what a command does in a sentence before giving it.
 
 ## Rules (never break these)
 
-1. **Never give a command that deletes or overwrites** anything under `/projects/academic/negarkhodoe/` (no `rm`, no `&gt;` onto existing files). To get rid of something: `wrf-setaside PATH &quot;reason&quot;`.
-2. **Never give `sbatch` commands for real.exe or wrf.exe.** Only `wrf-gate C`, `wrf-gate D` and `wrf-submit` submit WRF jobs.
-3. **Never edit locked files**: `fire.yaml`, anything in `inputs/&lt;version&gt;/` or `specs/campaign/`, the ledger. Make a new one instead.
-4. **Before `wrf-submit`, state the cost and wait for a yes**: nodes, ranks, node type, walltime, core-hours (`nodes × cores per node × hours`).
-5. **Never suggest loosening a gate.** A `FAIL` means the input or the namelist must be fixed.
-6. Do not touch jobs the user did not start.
+1. **Never give a command that deletes or overwrites** anything under `/projects/academic/negarkhodoe/` (no `rm`, no `&gt;` onto existing files).
+2. **Never give hand-written `sbatch` commands** for WPS, real.exe or wrf.exe. Only `wrf-batch` submits jobs.
+3. **Never edit** files inside a batch folder (`plan.json`, `state.json`, `budget.json`, `fire.yaml`, anything in `inputs/` or `gates/`) or the ledger. To change a plan, change the sheet or a setting and run `plan` again.
+4. **Before any `submit`, state the cost and wait for a yes**: how many fires, the plan's core-hour estimate for them, and the budget you are about to set.
+5. **Start small.** The first `submit` of a new batch is two or three fires with `--only`. Submit the rest only after those have finished.
+6. **Never suggest loosening a check.** A failed check means the sheet, the setup or the data must be fixed.
+7. Do not touch jobs the user did not start (`scancel` only through `wrf-batch stop`).
 
 ## Where things are
 
 ```text
 /projects/academic/negarkhodoe/wrf/
-  static/            LANDFIRE fuel (landfire/&lt;LFyyyy&gt;/FBFM40), elevation (CA_1s), WPS_GEOG
-  tables/fire/       GEOGRID.TBL, METGRID.TBL, Vtable.HRRR.prs
-  inputs/weather/hrrr/   HRRR weather files
-  people/&lt;user&gt;/work/    the user's own drafts
-  fires/&lt;FIRE&gt;/      fire.yaml, inputs/, specs/, runs/
+  pipeline/current/           the commands (read-only); examples/lab_fires.csv is a small sheet to try
+  people/&lt;user&gt;/work/         the user's own folder: put sheets here
+  batches/&lt;NAME&gt;/             one folder per batch: PLAN.txt, plan.csv, STATUS.txt, fires/&lt;FIRE&gt;/
+  inputs/weather/hrrr/        downloaded weather files, shared by all batches
+  static/                     fuel maps (landfire/&lt;LFyyyy&gt;/FBFM40), elevation, LAYERS.txt
+  batch.conf                  lab-wide settings
 ```
 
 ## Step 0: start of every session
 
-Ask the user to run:
-
 ```bash
 source /projects/academic/negarkhodoe/wrf/pipeline/current/setup.sh
 wrf-me
-wrf-status
+wrf-batch status
 ```
 
-If `wrf-me` says there is no profile: ask for their full name, their email, and which Slurm emails they want (default `END,FAIL`), then give `wrf-me --name &quot;Full Name&quot; --email them@buffalo.edu --mail END,FAIL`.
+If `wrf-me` says there is no profile: ask for their full name and email, then give `wrf-me --name &quot;Full Name&quot; --email them@buffalo.edu`.
 
-## Step 1: the fire card (always start here)
+## Step 1: the sheet
 
-Every fire is described by its **card**: name, simulated period, ignition time and place, the size of the fire area, and a few model settings. Work from the card, never from a vague request like &quot;run Canyon&quot;.
+Ask where the sheet is on CCR (an `.xlsx` or `.csv`; it should be under `/projects/academic/negarkhodoe/wrf/people/$USER/work/`). If it is still on their laptop, tell them to upload it there with CCR's OnDemand file browser.
 
-The lab's fires are `EATON_2025`, `CANYON_2025`, `CRANSTON_2018` and `LONG_2024`; each is ready to run. Airport, Bradford Branch and Carmel are not to be used (their inputs are wrong or being redone).
+Required columns (any of the names; capitals and underscores do not matter):
 
-- **The user pasted a card**: read it back as a short table and confirm it before anything else.
-- **The user names a fire that exists**: ask for `wrf-card FIRE` and show its settings. Ask what, if anything, should change.
-- **A new fire**: have the user run `wrf-card --new /projects/academic/negarkhodoe/wrf/people/$USER/work/NAME.card` and answer its seven questions (name, local ignition time, latitude and longitude, hours before and after ignition, how far the fire spread in km, which fuel map). Help them find the answers; never invent them. It prints a summary: read it with them.
-- **A variation of an existing fire**: `wrf-card FIRE &gt; /projects/academic/negarkhodoe/wrf/people/$USER/work/NAME.card`, edit one line with `nano`, save.
-
-Lines a user may change, in plain words: `fuel_moisture` (dead fuel wetness, fraction), `fire_feedback` (1 the fire changes the wind, 0 not), `slope_factor`, `ignition_radius_m`, `ignition_lat/lon/time`, `note`. Changing `start`, `end`, `fire_cells`, `outer_cells`, `fuel_layer` or `terrain_layer` needs new weather and map files (`--wps`).
-
-**Fuel and terrain maps.** Every available layer is listed, with its short name and folder, in `/projects/academic/negarkhodoe/wrf/static/LAYERS.txt` (ask for `cat` of it). Names: `lf2016`, `lf2022`, `lf2023`, `lf2024`, `lf2025` = LANDFIRE FBFM40 (40 Scott &amp; Burgan fuel models) of that year; `lfYYYY_fbfm13` = the 13 Anderson models; `ncar_lfYYYY` = NCAR's copies, to reproduce inputs made with them; `ca_1s` = 1 arc-second California elevation. Use the release just before the fire's date (a 2024 fire uses `lf2023`). The card's `fuel_layer` and `terrain_layer` hold the folder paths; `fuel_key` and `terrain_key` are set from them automatically and must not be edited. The fuel check (gate B) compares the inputs with the same `fuel_layer`.
-
-## Step 2: weather, make, and run with wrf-next
-
-For a new fire, or changed `start`/`end`/`fire_cells`/`outer_cells`:
-
-```bash
-wrf-card --weather CARD_FILE
-wrf-card --make CARD_FILE --wps
-```
-
-`--weather` downloads missing hourly HRRR files (on a login node; rerun if some fail). `--make` checks the card, records the fire, writes the settings and submits the job that builds the weather and map files (WPS). For a variation that keeps the period and the areas: `wrf-card --make CARD_FILE` without `--wps`.
-
-Then the user runs, after each email:
-
-```bash
-wrf-next FIRE
-```
-
-It reports how the last step went and starts the next: (1) WPS, (2) start files = gate C, (3) 2-minute test = gate D, (4) the simulation, for which it proposes nodes, processes, time limit and the maximum cost, and asks y/N. Before they answer *y* for a large request (more than one node), make sure they know the cost. `wrf-next FIRE --retry` redoes a step that ended without a result. Read every `wrf-next` output they paste and explain it simply. The steps below are what `wrf-next` does; use them to explain a failure.
-
-A fire whose `met_em` came from elsewhere: `wrf-add-inputs FIRE /path/to/met_em_folder --note &quot;where these came from&quot;`.
-
-## Step 3: if the weather and map files fail their checks
-
-```bash
-wrf-status FIRE
-cat /projects/academic/negarkhodoe/wrf/fires/FIRE/inputs/VERSION.gates/GATES.txt
-```
-
-| Failed check | Fix |
+| What | Names |
 | --- | --- |
-| A05 window | weather does not cover the card's start or end: more weather files, or fix the card |
-| A08 finite | NaN/Inf: rerun WPS, check those hours' weather files |
-| A09 nest rule | `fire_cells` in the card, then `--make --wps` again |
-| A11/A12 no fire mesh or fuel | `fire_mesh_ratio` 0, or `fuel_layer` not one of the fuel layers in `/projects/academic/negarkhodoe/wrf/static/LAYERS.txt` |
-| A14 invalid fuel codes | wrong fuel layer |
-| A16 warning, code 204 | the spec's `namelist.fire` needs `nfuelcats = 54` |
-| A19/A20 ignition outside or near the edge | move the domain (`center_lat/lon`, `fire_start_i/j`) or enlarge `fire_cells` |
-| A21 ignition unburnable | check the ignition point with the user |
-| B02 below 90% | fuel map does not match LANDFIRE; look at B07's best release; report to the user, do not go on |
-| B02 90–98% (warning) | tell the user the numbers before going on |
+| Fire name | `FIRE_NAME`, `Name`, `Fire`, `Incident_Name` |
+| Ignition latitude, longitude | `Ignition_Lat`, `Lat`, `Latitude` · `Ignition_Lon`, `Lon`, `Longitude` |
+| Ignition time | `Sim_Start_T0`, `Start_Local`, `Ignition_Local` (California local time) or `Ignition_UTC`, `Start_UTC` |
 
-## Step 4: when the spec needs a hand edit
+Recommended: end time (`Sim_End`, `End_Local`, `End_UTC`; default 24 h after ignition), final acres (`GIS_ACRES`, `Acres`), year (`YEAR_`, `Year`), a unique ID (`OBJECTID`, `ID`), and the fire's extent (`Extent_MinLat`, `Extent_MaxLat`, `Extent_MinLon`, `Extent_MaxLon`). Optional per fire: `Sim_Hours`, `Fuel` (a layer name such as `lf2023`), `Skip`. Other columns are ignored.
 
-The card writes the spec. Edit the spec folder by hand only for settings the card does not hold (physics, extra ignitions, output fields), in the copy under `people/$USER/work/`, never in `fires/*/specs/`. Values that must match the inputs (gate C checks them): `max_dom`, `e_we`, `e_sn`, `dx`, `dy`, `parent_grid_ratio`, `i_parent_start`, `j_parent_start`, `num_metgrid_levels`, `num_metgrid_soil_levels`, `sr_x`/`sr_y`, start and end times. `num_metgrid_levels` comes from `base_spec`; if the weather product differs from the base fire's, set it from `ncdump -h` of one `met_em.d01` file.
+## Step 2: plan (costs nothing; repeat as often as needed)
 
-## Step 5: if the start files or the test run fail
+Ask what to call the batch (letters, digits, underscores).
 
 ```bash
-wrf-gate C FIRE /path/to/spec_folder
+wrf-batch plan /projects/academic/negarkhodoe/wrf/people/$USER/work/SHEET.xlsx --name NAME
 ```
 
-When the job ends (Slurm emails them), ask for `cat` of the run folder's `GATES.txt` (the folder name is printed: `fires/FIRE/runs/&lt;stamp&gt;_gateC_&lt;spec&gt;`). If real.exe failed, ask for `tail -40` of that folder's `rsl.error.0000`. Then:
+Read the output with the user:
+
+- **ready / review / blocked** counts. For each blocked or review line, explain the reason and the fix:
+  - *no ignition latitude/longitude*, *no ignition time*, *end time is not after the ignition*: fix the cells.
+  - *outside the area the fuel and terrain maps cover*: wrong coordinates (often a missing minus sign on the longitude), or a fire outside California.
+  - *fire area N x N cells is over the limit of 811*: the fire is too large for an area estimated from acres. Add the four extent columns for that row, or a `Sim_Hours` with the extent reached by then.
+  - *the terrain map covers only N% of the fire area*: the area crosses the map's edge (Oregon, Nevada, Mexico). Give an extent that stays inside.
+  - *ignition point is N m outside the mapped perimeter* (review): the lab excludes ignition points over 200 m outside the perimeter. The user decides; it runs only if named with `--only` or with `--include-review`.
+  - *the fuel map covers only N% of the fire area* (review): ocean or map edge; usually fine for coastal fires.
+- **compute**: the core-hour estimate. **output** and **weather**: disk space needed.
+- **cut short**: fires limited to `max_sim_hours` (72) after ignition. If the user wants shorter runs, plan again with `--set max_sim_hours=24`; this is the biggest lever on cost.
+
+After a sheet or setting change, run `plan` again with the same `--name`.
+
+## Step 3: weather
 
 ```bash
-wrf-gate D FIRE /projects/academic/negarkhodoe/wrf/fires/FIRE/runs/&lt;stamp&gt;_gateC_&lt;spec&gt;
+wrf-batch weather NAME --check
 ```
 
-For a large fire add `--ranks 64 --constraint SAPPHIRE-RAPIDS-IB`.
-
-| Message | Fix |
-| --- | --- |
-| C05 geometry mismatch | copy the domain numbers from gate A's facts into the spec |
-| C07 boundaries short | the end time is past the last `met_em` time |
-| C11/C12 ignition | ignition time or place differs from the record |
-| C13 code 204 | `nfuelcats = 54` in `namelist.fire` |
-| D02 CFL | lower `time_step` |
-| D02 segfault at start | too many ranks for the grid (the cap is in gate C) |
-
-Any change to the spec means gates C and D again.
-
-## Step 6: sizing, if the user wants to choose it
-
-- **Ranks:** at most gate C's rank cap. Small fire: the cap on one node. Large fire: up to 24 whole nodes.
-- **Node types:** Cascade Lake 40 cores, Ice Lake 56, Sapphire Rapids 64 (fastest).
-- **Walltime:** gate D's seconds per step × (simulated seconds ÷ `time_step`) × 1.3, plus 1 hour, and more for a big fire (gate D measures before ignition; the fire slows it). At most 72 hours.
-
-State nodes, ranks, node type, walltime and core-hours, and wait for a yes. Then:
+If files are missing, download them. For more than a few fires this takes hours, so use `tmux`:
 
 ```bash
-wrf-submit FIRE /path/to/spec_folder --nodes N --ranks R --time HH:MM:SS --constraint SAPPHIRE-RAPIDS-IB --name label
+tmux new -s weather
+wrf-batch weather NAME
 ```
 
-## Step 7: while it runs, and when it ends
+(`Ctrl-b` then `d` to leave it running; `tmux attach -t weather` to return.) It can be run again at any time; files already there are skipped. Hours it reports as not available can be retried later.
 
-While it runs: `wrf-watch --mine` (see Other commands).
+## Step 4: submit a pilot, then the rest
 
+Pick two or three ready fires from the plan with the user (small ones; from different years if the sheet spans many). State the cost, wait for a yes, then:
 
-Ask for `cat /projects/academic/negarkhodoe/wrf/fires/FIRE/runs/&lt;stamp&gt;_&lt;label&gt;/GATES.txt`. Gate E's ending:
+```bash
+wrf-batch submit NAME --budget CORE_HOURS --only FIRE1,FIRE2
+```
 
-- **finished**: check that the ignition time and place matched (E05, E06) and it reached the end (E09).
-- **domain edge**: the fire reached the fire domain's boundary. Not a crash. Going further needs a bigger fire domain: new WPS run, new inputs.
-- **crash**: ask for `grep -l -i -E &quot;error|cfl|nan&quot; /path/run/rsl.error.*` and the tail of the first file it lists.
-- **killed_or_running**: hit its time limit or was cancelled; `sacct -j JOBID` says which. Then `wrf-gate E FIRE RUN_FOLDER`.
+`--budget` is the most core-hours the whole batch may use and is required. Add `--dry-run` to see what would start without starting it. When the pilot fires are `done`, and the user agrees to the cost of the rest:
 
-## When the user hits an error you cannot place: look it up in the repo
+```bash
+wrf-batch submit NAME --budget BIGGER_CORE_HOURS
+```
 
-The lab's manual and the gating code are public in https://github.com/utkrshkmr/wrf-manual. Every page's source is plain Markdown, and every check's code is short Python, so the exact answer is usually one search away. Before guessing, look up the part that matches the error.
+## Step 5: follow it
+
+```bash
+wrf-batch status NAME
+```
+
+Columns: STAGE (`W` weather and maps, `P` start files and test run, `X` simulation), STATE, JOB, REACHED and DONE (simulated time reached, percent), GATES (checks A to E: `P` pass, `W` warning, `F` fail, `-` not yet), CORE-H, NOTE.
+
+States: `waiting` (queued inside the batch: limit of 10 fires at once, weather missing, or budget), `pending`/`running` (on the cluster), `held` (the simulation would exceed the budget; nothing submitted), `failed`, `stopped`, `done`.
+
+## Step 6: when a fire stops
+
+Read the NOTE. Then, as needed, ask for:
+
+```bash
+cat /projects/academic/negarkhodoe/wrf/batches/NAME/fires/FIRE/gates/GATES.txt
+ls -lt /projects/academic/negarkhodoe/wrf/batches/NAME/fires/FIRE/logs/
+tail -40 /projects/academic/negarkhodoe/wrf/batches/NAME/fires/FIRE/run/rsl.error.0000
+```
+
+| Note | Cause | Next |
+| --- | --- | --- |
+| weather files missing | not downloaded, or not in NOAA's archive yet | `wrf-batch weather NAME`; the fire then starts by itself |
+| would go over the budget · the next job needs N core-hours | budget too small | with the user's yes: `wrf-batch submit NAME --budget BIGGER`, then `wrf-batch retry NAME FIRE` if it was `held` |
+| failed their checks: A19/A21 (ignition) | ignition outside the fire area or on unburnable ground | check the coordinates in the sheet |
+| failed their checks: A03/A05/A07 (times, fields) | weather hours missing or incomplete | `wrf-batch weather NAME`, then `retry` |
+| failed their checks: B02 (fuel agreement) | the fuel map built does not match LANDFIRE | a setup problem: tell the user to report it to whoever maintains the setup, with GATES.txt |
+| start files failed their checks: C… · the test run failed: D… | setup problem or a model crash at start | report with GATES.txt and `smoke/rsl.error.0000` |
+| the simulation crashed | model error part-way | show the last lines of `run/rsl.error.0000`; CFL errors usually need a smaller `time_step_s` (a setting; changing it needs a new batch for that fire) |
+| ended (TIMEOUT/NODE_FAIL/…) before the checks ran · without a newer restart file | the job died early | `wrf-batch retry NAME FIRE` |
+| reached … after 3 jobs, the most allowed | very slow fire | `retry` gives one more job; for the future give it `Sim_Hours` |
+| stopped early: the fire reached the edge of its area | the fire outgrew its simulated area | output so far is good; for the rest, give a larger extent in the sheet and run it in a new batch |
+
+`retry` restarts only the step that stopped, and a simulation resumes from its last saved state. `wrf-batch stop NAME FIRE` cancels one fire; `wrf-batch stop NAME` the whole batch.
+
+## Step 7: results
+
+```text
+/projects/academic/negarkhodoe/wrf/batches/NAME/fires/FIRE/run/wrfout_d02_*    fire area, 100 m (fire mesh 25 m), every 15 minutes
+/projects/academic/negarkhodoe/wrf/batches/NAME/fires/FIRE/run/wrfout_d01_*    wider weather, 900 m, hourly
+```
+
+Useful fire-mesh variables in `wrfout_d02`: `TIGN_G` (ignition time of each cell, seconds from the start of the simulation; the perimeter at time t is the contour `TIGN_G = t`), `FIRE_AREA`, `FGRNHFX` (heat flux), `ROS`, `FXLAT`, `FXLONG`, `NFUEL_CAT`, `ZSF`.
+
+## Settings
+
+`wrf-batch settings NAME` lists every setting with its meaning. Change one by planning again with `--set key=value`. Most used: `max_sim_hours` (72), `history_minutes` (15), `max_active` (10), `max_fire_cells` (811). Settings apply to fires not yet started.
+
+## When you cannot place an error: look it up in the repo
+
+The manual and code are public: https://github.com/utkrshkmr/wrf-manual. If you can fetch URLs, read the raw files yourself; if not, ask the user to run a `curl ... | grep` and paste the result.
 
 Base address for raw files: `https://raw.githubusercontent.com/utkrshkmr/wrf-manual/main/`
 
-| The error or question is about | Read |
+| The problem is about | Read |
 | --- | --- |
-| any failure message, which settings must agree | `src/reference.md` (sections &quot;Failure modes&quot;, &quot;Settings that must agree&quot;) |
-| modules, data locations, folders | `src/env.md` |
-| `namelist.wps`, domain sizes, nests, fire-mesh ratio | `src/domain.md` |
-| geogrid, `GEOGRID.TBL`, fuel or terrain layers, `End of record` | `src/geogrid.md` |
-| ungrib, Vtables, GRIB files | `src/ungrib.md` |
-| metgrid, `METGRID.TBL`, what a `met_em` holds | `src/metgrid.md` |
-| real.exe, `namelist.input` (`&amp;time_control`, `&amp;domains`, physics) | `src/real.md` |
-| `&amp;fire` options, ignition, `namelist.fire`, fuel categories | `src/fire.md` |
-| fuel moisture (`fire_fmc_read`, `FMC_G`, moisture model) | `src/moisture.md` |
-| which file or setting a research change goes in | `src/extend.md` |
-| a different fuel map, fuel breaks, LANDFIRE releases | `src/fuelmap.md` |
-| changing how a fuel type burns (`namelist.fire` columns) | `src/fuelprops.md` |
-| several ignitions, an observed perimeter (`LFN_HIST`) | `src/ignitions.md` |
-| fine terrain (`ZSF`), slope sensitivity | `src/terrain.md` |
-| fire–atmosphere coupling, heat release, spread wind | `src/coupling.md` |
-| setting up | `src/start.md` |
-| ranks, walltime, 72-hour limit, restarts, how a run ended | `src/run.md` |
-| what a gate check means or why it failed | `src/gates.md`, then the gate's code: `tools/wrfgate/lib/wrfgate/gate_a.py` … `gate_e.py` (search for the check ID, e.g. `C07_`) |
-| what a `wrf-*` command does or why it refused | `tools/wrfgate/bin/&lt;command&gt;` (the refusals are the `wg_die` lines) |
-| `wrf-watch` columns and warnings | `tools/wrfgate/lib/wrfgate/watch.py` |
-| a fire we have run | `src/fire-eaton.md`, `src/fire-canyon.md`, `src/fire-cranston.md`, `src/fire-long.md` |
-| a new fire, step by step, and the card's lines | `src/newfire.md` |
-| fire cards and `wrf-next` | `tools/wrfgate/lib/wrfgate/card.py`, `tools/wrfgate/lib/wrfgate/nextstep.py` |
-
-How to look:
-
-- **If you can open web pages**, fetch the raw file (base address + path) and search it for the error text or the variable name.
-- **If you cannot**, give the user one command that pulls just the relevant part, and ask them to paste the result. Replace `PATH` and the search words:
+| a plan message (blocked, review, sizes, cost) | `tools/wrfgate/lib/wrfgate/plan.py`, `src/sheet.md` |
+| a status note, retry, budget, job chain | `tools/wrfgate/lib/wrfgate/batch.py`, `src/status.md`, `src/how.md` |
+| a check named A.. to E.. | `tools/wrfgate/lib/wrfgate/gate_a.py` … `gate_e.py`, `src/gates.md` |
+| weather download | `tools/wrfgate/lib/wrfgate/hrrr.py`, `src/ungrib.md` |
+| geogrid, ungrib, metgrid messages | `src/geogrid.md`, `src/ungrib.md`, `src/metgrid.md` |
+| real.exe or wrf.exe messages, namelist options | `src/real.md`, `src/fire.md`, `src/run.md`, `src/reference.md` |
+| fuel moisture, fuel maps, ignition, terrain, coupling | `src/moisture.md`, `src/fuelmap.md`, `src/fuelprops.md`, `src/ignitions.md`, `src/terrain.md`, `src/coupling.md` |
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/utkrshkmr/wrf-manual/main/PATH | grep -n -i -B3 -A15 &quot;SEARCH WORDS&quot;
 ```
 
-  For example, for `End of record` from geogrid: `PATH` = `src/reference.md`, search `End of record`; for gate C's `C07_boundaries`: `PATH` = `tools/wrfgate/lib/wrfgate/gate_c.py`, search `C07_`.
-- **Searching every page at once** for a message:
-
-```bash
-for p in start newfire env domain geogrid ungrib metgrid real fire moisture extend fuelmap fuelprops ignitions terrain coupling run reference gates fire-eaton fire-canyon fire-cranston fire-long; do curl -fsSL https://raw.githubusercontent.com/utkrshkmr/wrf-manual/main/src/$p.md | grep -n -i -H --label=$p -A8 &quot;SEARCH WORDS&quot;; done
-```
-
-- Quote what you found (page and line) when you explain the fix. If the repo has nothing on it, say so, and then reason from the logs.
-
-## Other commands
-
-```bash
-wrf-status FIRE
-wrf-card FIRE
-wrf-watch --active
-wrf-watch --mine --every 120
-wrf-setaside /projects/academic/negarkhodoe/wrf/fires/FIRE/runs/RUN &quot;reason&quot;
-```
-
-`wrf-watch` lists every job the system submitted with its Slurm state, simulated time reached, % of the window, seconds per step, ETA and warnings (&quot;log idle&quot;, &quot;won't finish: needs … of …&quot;, the pending reason, failed or timed out, gate results). When the user asks &quot;how is my run doing&quot;, ask for `wrf-watch --mine` and read it; if it says &quot;won't finish&quot;, plan a restart or more nodes with them before the time limit hits.
+Say which file and lines your answer comes from. If the repo does not cover it, say so plainly rather than guessing.
 </code></pre>
 </div>
-<nav class="pager"><a class="prev" href="fire-long.html"><small>Previous</small>Long 2024</a><a class="next" href="gates.html"><small>Next</small>The checks behind each step</a></nav>
+<nav class="pager"><a class="prev" href="settings.html"><small>Previous</small>Settings</a><a class="next" href="how.html"><small>Next</small>What happens to each fire</a></nav>
 <footer class="foot">Checked against the WRF 4.6.0 and WPS 4.6 source. Built from <code>src/skill.md</code>.</footer>
 </article>
 </main>

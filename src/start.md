@@ -1,7 +1,7 @@
 ---
 title: Set up (once)
 kicker: Step 1
-lead: Three lines in your CCR terminal, once. After that every fire is run with the same few commands.
+lead: Three lines in your CCR terminal, once. After that every sheet of fires is run with the same four commands.
 toc: no
 ---
 
@@ -21,15 +21,15 @@ wrf-me --name "Your Name" --email you@buffalo.edu
 ```
 
 - The first line makes the commands available every time you log in. The second makes them available now.
-- The third saves your name and email. Every run you start is labelled with your name, and the cluster emails you when each of your jobs ends or fails.
+- The third saves your name and email. Everything you start is recorded under your name, and the cluster emails you when each fire's simulation ends or fails.
 
 ## Check it worked
 
 ```bash
-wrf-status
+wrf-batch status
 ```
 
-You should see a list of fires, including `EATON_2025`, `CANYON_2025`, `CRANSTON_2018` and `LONG_2024`.
+You should see a list of batches, or the line `no batches yet`.
 
 | If you see | Do this |
 | --- | --- |
@@ -39,7 +39,7 @@ You should see a list of fires, including `EATON_2025`, `CANYON_2025`, `CRANSTON
 
 ## Emails
 
-By default you get an email when a job ends or fails. To change that:
+By default you get an email when a fire's simulation ends or fails (not for the short preparation jobs). To change that:
 
 ```bash
 wrf-me --mail ALL
@@ -49,6 +49,6 @@ wrf-me --mail END,FAIL
 
 ## Next
 
-- Run a fire we have already set up: [Eaton](fire-eaton.html), [Canyon](fire-canyon.html), [Cranston](fire-cranston.html) or [Long](fire-long.html).
-- Set up a new fire: [Your own fire](newfire.html).
-- Prefer to be guided? The [AI chat helper](skill.html) walks you through either, one command at a time.
+- [Run a sheet of fires](batch.html).
+- Not sure your sheet has what is needed? See [What the sheet needs](sheet.html).
+- Prefer to be guided? The [AI chat helper](skill.html) walks you through it, one command at a time.

@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Run wildfire simulations on CCR · WRF-Fire Manual</title>
-<meta name="description" content="Set up once, then run any fire with one command that you repeat after each email. No programming needed.">
+<title>Run a sheet of wildfires on CCR · WRF-Fire Manual</title>
+<meta name="description" content="Give it a spreadsheet with one fire per row. It checks every row, tells you what the whole set will cost, and then runs each fire by itself on the cluster, with a check after every step. No programming, and nothing to babysit.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -20,19 +20,17 @@
 <h4>Start here</h4><ol>
 <li><a href="index.html" class="on"><span class="n"></span><span>Overview</span></a></li>
 <li><a href="start.html"><span class="n">0</span><span>Set up (once)</span></a></li>
-<li><a href="newfire.html"><span class="n">1</span><span>Your own fire</span></a></li>
-</ol>
-<h4>Fires we have run</h4><ol>
-<li><a href="fire-eaton.html"><span class="n">2</span><span>Eaton 2025</span></a></li>
-<li><a href="fire-canyon.html"><span class="n">3</span><span>Canyon 2025</span></a></li>
-<li><a href="fire-cranston.html"><span class="n">4</span><span>Cranston 2018</span></a></li>
-<li><a href="fire-long.html"><span class="n">5</span><span>Long 2024</span></a></li>
+<li><a href="batch.html"><span class="n">1</span><span>Run a sheet of fires</span></a></li>
+<li><a href="sheet.html"><span class="n">2</span><span>What the sheet needs</span></a></li>
+<li><a href="status.html"><span class="n">3</span><span>Follow it and fix what stops</span></a></li>
+<li><a href="settings.html"><span class="n">4</span><span>Settings</span></a></li>
 </ol>
 <h4>Help</h4><ol>
-<li><a href="skill.html"><span class="n">6</span><span>AI chat helper</span></a></li>
+<li><a href="skill.html"><span class="n">5</span><span>AI chat helper</span></a></li>
 </ol>
 <h4>How it works</h4><ol>
-<li><a href="gates.html"><span class="n">7</span><span>The checks behind each step</span></a></li>
+<li><a href="how.html"><span class="n">6</span><span>What happens to each fire</span></a></li>
+<li><a href="gates.html"><span class="n">7</span><span>What each check tests</span></a></li>
 </ol>
 <h4>Advanced: research inputs</h4><ol>
 <li><a href="extend.html"><span class="n">8</span><span>Where each change goes</span></a></li>
@@ -59,69 +57,99 @@
 <main>
 <article class="page">
 <p class="kicker">WRF-Fire on UB CCR</p>
-<h1>Run wildfire simulations on CCR</h1>
-<p class="lead">Set up once, then run any fire with one command that you repeat after each email. No programming needed.</p>
+<h1>Run a sheet of wildfires on CCR</h1>
+<p class="lead">Give it a spreadsheet with one fire per row. It checks every row, tells you what the whole set will cost, and then runs each fire by itself on the cluster, with a check after every step. No programming, and nothing to babysit.</p>
 
 <div class="cards" markdown="0">
 <a class="card" href="start.html"><span class="k">Step 1 · once</span><h3 id="set-up">Set up</h3><p>Three lines in your CCR terminal.</p></a>
-<a class="card" href="newfire.html"><span class="k">Step 2</span><h3 id="your-own-fire">Your own fire</h3><p>Answer seven questions about the fire, then run it.</p></a>
+<a class="card" href="batch.html"><span class="k">Step 2</span><h3 id="run-a-sheet-of-fires">Run a sheet of fires</h3><p>Four commands: plan, weather, submit, status.</p></a>
+<a class="card" href="sheet.html"><span class="k">Before you start</span><h3 id="what-the-sheet-needs">What the sheet needs</h3><p>The columns, and what to do about rows that cannot run.</p></a>
+<a class="card" href="status.html"><span class="k">While it runs</span><h3 id="follow-it-and-fix-what-stops">Follow it and fix what stops</h3><p>The status table, and what each note means.</p></a>
+<a class="card" href="settings.html"><span class="k">Optional</span><h3 id="settings">Settings</h3><p>How long to simulate, how large an area, which nodes.</p></a>
 <a class="card" href="skill.html"><span class="k">Help</span><h3 id="ai-chat-helper">AI chat helper</h3><p>Paste one block into any AI chat and it guides you, one command at a time.</p></a>
 </div>
 
-<h2 id="fires-we-have-run">Fires we have run</h2>
-<p>Ready to run again, or to use as a starting point.</p>
-<div class="cards" markdown="0">
-<a class="card" href="fire-eaton.html"><span class="k">January 2025</span><h3 id="eaton">Eaton</h3><p>Los Angeles County. Large: 24 nodes.</p></a>
-<a class="card" href="fire-canyon.html"><span class="k">August 2025</span><h3 id="canyon">Canyon</h3><p>Ventura and Los Angeles counties. Small: 1 node.</p></a>
-<a class="card" href="fire-cranston.html"><span class="k">July 2018</span><h3 id="cranston">Cranston</h3><p>Riverside County. 1 node, long run.</p></a>
-<a class="card" href="fire-long.html"><span class="k">July 2024</span><h3 id="long">Long</h3><p>Kern County. 1 node.</p></a>
-</div>
-
-<h2 id="the-commands-in-one-table">The commands, in one table</h2>
+<h2 id="the-whole-thing-in-four-commands">The whole thing in four commands</h2>
+<pre><code class="language-bash">wrf-batch plan /projects/academic/negarkhodoe/wrf/people/$USER/work/fires.xlsx --name myfires
+wrf-batch weather myfires
+wrf-batch submit myfires --budget 20000 --only CANYON_2025,LONG_2024
+wrf-batch status myfires
+</code></pre>
 <div class="tbl"><table>
 <thead>
 <tr>
-<th>To</th>
-<th>Type</th>
+<th>Command</th>
+<th>What it does</th>
+<th>Does it use cluster time?</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>describe a new fire</td>
-<td><code>wrf-card --new FILE</code></td>
+<td><code>plan</code></td>
+<td>Reads the sheet, checks every row, sizes each fire's area and run, and prints what can run, what cannot and why, and the total cost</td>
+<td>No</td>
 </tr>
 <tr>
-<td>get its weather</td>
-<td><code>wrf-card --weather FILE</code></td>
+<td><code>weather</code></td>
+<td>Downloads the weather files the plan needs</td>
+<td>No (it runs where you type it)</td>
 </tr>
 <tr>
-<td>make it</td>
-<td><code>wrf-card --make FILE --wps</code></td>
+<td><code>submit</code></td>
+<td>Starts the fires. Each one then moves through its steps by itself</td>
+<td>Yes, up to the budget you give</td>
 </tr>
 <tr>
-<td>run it, step by step</td>
-<td><code>wrf-next FIRE</code> (again after each email)</td>
-</tr>
-<tr>
-<td>see a fire's settings</td>
-<td><code>wrf-card FIRE</code></td>
-</tr>
-<tr>
-<td>see all fires</td>
-<td><code>wrf-status</code></td>
-</tr>
-<tr>
-<td>see all my jobs</td>
-<td><code>wrf-watch --mine</code></td>
-</tr>
-<tr>
-<td>put something out of the way (never deleted)</td>
-<td><code>wrf-setaside PATH "why"</code></td>
+<td><code>status</code></td>
+<td>One line per fire: where it is, how far the simulation has got, which checks passed, why it stopped</td>
+<td>No</td>
 </tr>
 </tbody>
 </table></div>
-<h2 id="how-it-works">How it works</h2>
-<p>For those who want the details: <a href="gates.html">the checks behind each step</a>, the <a href="extend.html">research inputs</a> you can change (fuel moisture, fuel maps, ignitions, terrain, coupling), and <a href="env.html">how WRF-Fire works</a>, program by program. The site and its code are at <a href="https://github.com/utkrshkmr/wrf-manual">github.com/utkrshkmr/wrf-manual</a>.</p>
+<figure><div class="fig"><svg viewBox="0 0 900 430" role="img" aria-label="Each fire in the sheet goes through three jobs; a small check job after each decides whether the next one is submitted">
+<defs><marker id="bf-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah"/></marker>
+<marker id="bf-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah-acc"/></marker></defs>
+<text x="20" y="28" class="t-title">One fire, three jobs. After each job a check decides: go on, or stop this fire and say why</text>
+<rect x="20" y="52" width="150" height="96" rx="10" class="box-file"/>
+<text x="95" y="80" text-anchor="middle" class="t-name">One row</text><text x="95" y="100" text-anchor="middle" class="t-small">name, place,</text><text x="95" y="116" text-anchor="middle" class="t-small">ignition and end time,</text><text x="95" y="132" text-anchor="middle" class="t-small">final size</text>
+<rect x="196" y="52" width="196" height="96" rx="10" class="box-strong"/>
+<text x="294" y="78" text-anchor="middle" class="t-name">W  weather and maps</text><text x="294" y="100" text-anchor="middle" class="t-small">1 core, a few hours</text><text x="294" y="118" text-anchor="middle" class="t-small">fuel, terrain and hourly</text><text x="294" y="134" text-anchor="middle" class="t-small">weather on the fire's grid</text>
+<rect x="418" y="52" width="196" height="96" rx="10" class="box-strong"/>
+<text x="516" y="78" text-anchor="middle" class="t-name">P  start files and test run</text><text x="516" y="100" text-anchor="middle" class="t-small">1 node, under an hour</text><text x="516" y="118" text-anchor="middle" class="t-small">two simulated minutes,</text><text x="516" y="134" text-anchor="middle" class="t-small">which also measure the speed</text>
+<rect x="640" y="52" width="240" height="96" rx="10" class="box-acc"/>
+<text x="760" y="78" text-anchor="middle" class="t-name">X  the simulation</text><text x="760" y="100" text-anchor="middle" class="t-small">1 to 24 nodes, hours to days</text><text x="760" y="118" text-anchor="middle" class="t-small">sized from the measured speed;</text><text x="760" y="134" text-anchor="middle" class="t-small">resumes if a job runs out of time</text>
+<g class="ln" marker-end="url(#bf-a)"><path d="M170 100H194"/><path d="M392 100H416"/><path d="M614 100H638"/></g>
+<g class="ln-dash"><path d="M294 148V190"/><path d="M516 148V190"/><path d="M760 148V190"/></g>
+<rect x="196" y="190" width="196" height="104" rx="10" class="box-blue"/>
+<text x="210" y="214" class="t-name">Checks A and B</text><text x="210" y="234" class="t-small">every hour of weather present</text><text x="210" y="250" class="t-small">fuel map matches LANDFIRE</text><text x="210" y="266" class="t-small">terrain present and sensible</text><text x="210" y="282" class="t-small">ignition inside, on burnable fuel</text>
+<rect x="418" y="190" width="196" height="104" rx="10" class="box-blue"/>
+<text x="432" y="214" class="t-name">Checks C and D</text><text x="432" y="234" class="t-small">start files match the sheet's</text><text x="432" y="250" class="t-small">times and ignition point</text><text x="432" y="266" class="t-small">the model starts cleanly</text><text x="432" y="282" class="t-small">seconds per step measured</text>
+<rect x="640" y="190" width="240" height="104" rx="10" class="box-blue"/>
+<text x="654" y="214" class="t-name">Check E</text><text x="654" y="234" class="t-small">how it ended: finished, fire at the edge,</text><text x="654" y="250" class="t-small">crashed, or out of time</text><text x="654" y="266" class="t-small">fire started where and when the sheet</text><text x="654" y="282" class="t-small">says; output complete</text>
+<g class="ln-acc" marker-end="url(#bf-r)"><path d="M294 294V336"/><path d="M516 294V336"/><path d="M760 294V336"/></g>
+<rect x="196" y="338" width="684" height="68" rx="10" class="box"/>
+<text x="210" y="362" class="t-name">A check that fails stops that fire only</text>
+<text x="210" y="382" class="t-small">The status table shows the reason in a sentence. The other fires carry on, and the next fire in the queue starts.</text>
+<text x="210" y="398" class="t-small">Nothing expensive is submitted before the cheap step in front of it has passed.</text>
+<rect x="20" y="190" width="150" height="216" rx="10" class="box-green"/>
+<text x="34" y="214" class="t-name">Budget</text><text x="34" y="236" class="t-small">You give the most</text><text x="34" y="252" class="t-small">core-hours the batch</text><text x="34" y="268" class="t-small">may use. A run that</text><text x="34" y="284" class="t-small">would go over it is</text><text x="34" y="300" class="t-small">held, not submitted.</text>
+<text x="34" y="330" class="t-name">Queue</text><text x="34" y="352" class="t-small">At most 10 fires are</text><text x="34" y="368" class="t-small">in progress at once;</text><text x="34" y="384" class="t-small">the rest start as</text><text x="34" y="400" class="t-small">others finish.</text>
+</svg></div><figcaption><strong>What happens to each fire after <code>submit</code>.</strong> Three jobs in a row, each followed by a check. The details are on <a href="how.html">What happens to each fire</a>.</figcaption></figure>
+
+<h2 id="what-you-get">What you get</h2>
+<p>For each fire that finishes, a folder with the model output and a record of every check:</p>
+<pre><code class="language-text">/projects/academic/negarkhodoe/wrf/batches/myfires/fires/CANYON_2025/
+  run/wrfout_d02_*        the fire area, every 15 minutes: fire perimeter, heat, winds
+  run/wrfout_d01_*        the wider weather, hourly
+  gates/GATES.txt         every check and its result, in plain text
+  fire.yaml               the fire's facts as the model was given them
+</code></pre>
+<h2 id="more">More</h2>
+<ul>
+<li><a href="how.html">What happens to each fire</a> and <a href="gates.html">what each check tests</a>, for those who want the details.</li>
+<li>The <a href="extend.html">research inputs</a> you can change (fuel moisture, fuel maps, ignitions, terrain, coupling) and <a href="env.html">how WRF-Fire works</a>, program by program.</li>
+</ul>
+<p>The site and its code are at <a href="https://github.com/utkrshkmr/wrf-manual">github.com/utkrshkmr/wrf-manual</a>.</p>
 <nav class="pager"><span></span><a class="next" href="start.html"><small>Next</small>Set up (once)</a></nav>
 <footer class="foot">Checked against the WRF 4.6.0 and WPS 4.6 source. Built from <code>src/index.md</code>.</footer>
 </article>

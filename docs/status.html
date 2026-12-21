@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Follow it and fix what stops · WRF-Fire Manual</title>
+<meta name="description" content="One command shows every fire. A fire that stops says why in a sentence, and one command starts it again once the cause is fixed.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
+</head>
+<body>
+<div class="topbar"><a href="index.html">WRF-Fire Manual</a><button type="button" onclick="document.querySelector('.side').classList.add('open')">Menu</button></div>
+<div class="layout">
+<nav class="side" aria-label="Site">
+<button type="button" class="close" onclick="this.parentNode.classList.remove('open')">Close</button>
+<a class="brand" href="index.html"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" rx="8" fill="#b4501f"/><path d="M15 5c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-5 3-7 0 3 1 4 2 4 0-3 0-6 1-9z" fill="#f6e2d5"/></svg><b>WRF-Fire Manual<span>WPS → WRF on UB CCR</span></b></a>
+<h4>Start here</h4><ol>
+<li><a href="index.html"><span class="n"></span><span>Overview</span></a></li>
+<li><a href="start.html"><span class="n">0</span><span>Set up (once)</span></a></li>
+<li><a href="batch.html"><span class="n">1</span><span>Run a sheet of fires</span></a></li>
+<li><a href="sheet.html"><span class="n">2</span><span>What the sheet needs</span></a></li>
+<li><a href="status.html" class="on"><span class="n">3</span><span>Follow it and fix what stops</span></a></li>
+<li><a href="settings.html"><span class="n">4</span><span>Settings</span></a></li>
+</ol>
+<h4>Help</h4><ol>
+<li><a href="skill.html"><span class="n">5</span><span>AI chat helper</span></a></li>
+</ol>
+<h4>How it works</h4><ol>
+<li><a href="how.html"><span class="n">6</span><span>What happens to each fire</span></a></li>
+<li><a href="gates.html"><span class="n">7</span><span>What each check tests</span></a></li>
+</ol>
+<h4>Advanced: research inputs</h4><ol>
+<li><a href="extend.html"><span class="n">8</span><span>Where each change goes</span></a></li>
+<li><a href="moisture.html"><span class="n">9</span><span>Fuel moisture</span></a></li>
+<li><a href="fuelmap.html"><span class="n">10</span><span>The fuel map</span></a></li>
+<li><a href="fuelprops.html"><span class="n">11</span><span>How a fuel type burns</span></a></li>
+<li><a href="ignitions.html"><span class="n">12</span><span>Ignitions and perimeters</span></a></li>
+<li><a href="terrain.html"><span class="n">13</span><span>Terrain and slope</span></a></li>
+<li><a href="coupling.html"><span class="n">14</span><span>Fire and atmosphere</span></a></li>
+</ol>
+<h4>WRF mechanics</h4><ol>
+<li><a href="env.html"><span class="n">15</span><span>Environment and data</span></a></li>
+<li><a href="domain.html"><span class="n">16</span><span>Domain design</span></a></li>
+<li><a href="geogrid.html"><span class="n">17</span><span>Static data (geogrid)</span></a></li>
+<li><a href="ungrib.html"><span class="n">18</span><span>Weather (ungrib)</span></a></li>
+<li><a href="metgrid.html"><span class="n">19</span><span>Merge (metgrid)</span></a></li>
+<li><a href="real.html"><span class="n">20</span><span>real.exe and namelist.input</span></a></li>
+<li><a href="fire.html"><span class="n">21</span><span>The fire model</span></a></li>
+<li><a href="run.html"><span class="n">22</span><span>Running it on Slurm</span></a></li>
+<li><a href="reference.html"><span class="n">23</span><span>Reference and failures</span></a></li>
+</ol>
+<button type="button" class="theme-btn" onclick="toggleTheme()">Light / dark</button>
+</nav>
+<main>
+<article class="page">
+<p class="kicker">While it runs</p>
+<h1>Follow it and fix what stops</h1>
+<p class="lead">One command shows every fire. A fire that stops says why in a sentence, and one command starts it again once the cause is fixed.</p>
+<nav class="toc"><b>On this page</b><ul><li><a href="#the-status-table">The status table</a></li><li><a href="#states">States</a></li><li><a href="#starting-a-fire-again">Starting a fire again</a></li><li><a href="#notes-you-may-see-and-what-to-do">Notes you may see, and what to do</a></li><li><a href="#stopping">Stopping</a></li><li><a href="#changing-the-sheet-after-some-fires-have-run">Changing the sheet after some fires have run</a></li><li><a href="#emails">Emails</a></li></ul></nav>
+<h2 id="the-status-table">The status table</h2>
+<pre><code class="language-bash">wrf-batch status myfires
+</code></pre>
+<pre><code class="language-text">Batch myfires   2026-12-21 14:02   budget 9,120 of 20,000 core-hours committed or used
+  done: 1, failed: 1, held: 1, running: 1, waiting: 1
+
+FIRE            STAGE                        STATE    JOB       REACHED      DONE GATES                CORE-H  NOTE
+LONG_2024       X simulation                 done     26950098  07-17 00:00  100% A:P B:P C:P D:P E:P   2,145  finished
+CANYON_2025     X simulation                 running  26950112  08-08 06:15   41% A:P B:P C:P D:P E:-   2,204
+CRANSTON_2018   W weather and maps           failed   26950120  -              -  A:P B:F C:- D:- E:-      11  weather and map files failed their checks: B02_fuel_agreement: ...
+EATON_2025      X simulation                 held     -         -              -  A:P B:P C:P D:P E:-     139  the next job needs 14,720 core-hours; the batch has 6,300 left ...
+BRIDGE_2024     -                            waiting  -         -              -  -                         -  weather files missing for 31 hours (wrf-batch weather myfires)
+</code></pre>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Column</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>STAGE</td>
+<td><code>W</code> weather and maps, <code>P</code> start files and test run, <code>X</code> the simulation. <code>(job 2)</code> means the simulation is on its second job in a row</td>
+</tr>
+<tr>
+<td>STATE</td>
+<td>see the next table</td>
+</tr>
+<tr>
+<td>JOB</td>
+<td>the Slurm job number of the fire's current or last job</td>
+</tr>
+<tr>
+<td>REACHED, DONE</td>
+<td>the simulated date and time the model has got to, and how much of the window that is</td>
+</tr>
+<tr>
+<td>GATES</td>
+<td>the five checks: <code>P</code> passed, <code>W</code> passed with a warning, <code>F</code> failed, <code>-</code> not run yet</td>
+</tr>
+<tr>
+<td>CORE-H</td>
+<td>core-hours used or set aside for this fire so far</td>
+</tr>
+<tr>
+<td>NOTE</td>
+<td>why the fire is where it is</td>
+</tr>
+</tbody>
+</table></div>
+<p>The same table is kept up to date in a file, which you can open without running anything:</p>
+<pre><code class="language-text">/projects/academic/negarkhodoe/wrf/batches/myfires/STATUS.txt
+</code></pre>
+<h2 id="states">States</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>State</th>
+<th>Meaning</th>
+<th>Do you need to do anything?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ready</code>, <code>review</code>, <code>blocked</code></td>
+<td>In the plan, not submitted</td>
+<td><code>submit</code> it, or fix the sheet (<a href="sheet.html#when-a-row-is-blocked-or-set-aside-for-review">blocked and review</a>)</td>
+</tr>
+<tr>
+<td><code>waiting</code></td>
+<td>Submitted, not started yet: the batch is at its limit of fires in progress, its weather is missing, or starting it would go over the budget</td>
+<td>Only if the note says weather or budget</td>
+</tr>
+<tr>
+<td><code>pending</code> (or <code>queued</code>, when the cluster has not answered yet)</td>
+<td>Its job is in the cluster's queue</td>
+<td>No</td>
+</tr>
+<tr>
+<td><code>running</code></td>
+<td>Its job is running</td>
+<td>No</td>
+</tr>
+<tr>
+<td><code>held</code></td>
+<td>The simulation was sized from the test run and would take the batch over its budget. Nothing was submitted</td>
+<td>Raise the budget, then <code>retry</code></td>
+</tr>
+<tr>
+<td><code>failed</code></td>
+<td>A check failed or a job died. The note says which</td>
+<td>Fix the cause, then <code>retry</code></td>
+</tr>
+<tr>
+<td><code>stopped</code></td>
+<td>You stopped it</td>
+<td><code>retry</code> to start it again</td>
+</tr>
+<tr>
+<td><code>done</code></td>
+<td>The simulation ended and the final check passed. The note says whether it finished or stopped early because the fire reached the edge of its area</td>
+<td>No</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="starting-a-fire-again">Starting a fire again</h2>
+<pre><code class="language-bash">wrf-batch retry myfires CRANSTON_2018
+</code></pre>
+<p>It starts the step that stopped, not the whole fire, and a simulation continues from its last saved state. Results and logs of the earlier attempt are kept beside the new ones. To run a fire again from the very beginning, plan it in a new batch.</p>
+<h2 id="notes-you-may-see-and-what-to-do">Notes you may see, and what to do</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Note</th>
+<th>What happened</th>
+<th>What to do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>weather files missing for N hours</td>
+<td>Some hours were not downloaded, or NOAA's archive did not have them when you tried</td>
+<td><code>wrf-batch weather myfires</code>, then nothing: the fire starts by itself</td>
+</tr>
+<tr>
+<td>would go over the budget</td>
+<td>Starting this fire would exceed the budget</td>
+<td><code>wrf-batch submit myfires --budget BIGGER</code></td>
+</tr>
+<tr>
+<td>the next job needs N core-hours; the batch has M left</td>
+<td>The test run showed the simulation costs more than the batch has left</td>
+<td>Raise the budget as above, then <code>wrf-batch retry myfires FIRE</code></td>
+</tr>
+<tr>
+<td>weather and map files failed their checks: A…</td>
+<td>The inputs are wrong on their own: missing hours, no fuel under the fire, ignition on water or bare ground</td>
+<td>Read the check's sentence. An ignition on an unburnable cell usually means the coordinates are slightly off</td>
+</tr>
+<tr>
+<td>weather and map files failed their checks: B02_fuel_agreement</td>
+<td>The fuel map that was built does not match LANDFIRE</td>
+<td>A setup problem, not yours: tell whoever maintains the setup</td>
+</tr>
+<tr>
+<td>start files failed their checks: C…</td>
+<td>The model's start files do not match the sheet's times or ignition point</td>
+<td>A setup problem: report it with the fire's <code>gates/GATES.txt</code></td>
+</tr>
+<tr>
+<td>the test run failed: D…</td>
+<td>The model crashed in its first two simulated minutes</td>
+<td>Report it with <code>gates/GATES.txt</code> and <code>smoke/rsl.error.0000</code></td>
+</tr>
+<tr>
+<td>the simulation crashed</td>
+<td>The model stopped with an error part-way</td>
+<td><code>gates/GATES.txt</code> has the last time reached. A smaller <code>time_step_s</code> often gets a crashed fire through; ask before changing it</td>
+</tr>
+<tr>
+<td>the job ended (TIMEOUT) without finishing and without a newer restart file</td>
+<td>The job ran out of time before saving a state to resume from</td>
+<td><code>retry</code>; if it repeats, the fire is far slower than measured: report it</td>
+</tr>
+<tr>
+<td>reached … after 3 jobs, the most allowed</td>
+<td>Three 72-hour jobs were not enough</td>
+<td><code>retry</code> gives it one more job from where it stopped. For the future, shorten such fires with <code>Sim_Hours</code></td>
+</tr>
+<tr>
+<td>the job ended (…) before the checks ran</td>
+<td>The job died early: node failure, cancelled, out of memory</td>
+<td><code>retry</code></td>
+</tr>
+<tr>
+<td>stopped early: the fire reached the edge of its area</td>
+<td>The fire grew to the edge of its simulated area, and WRF stops there</td>
+<td>The output up to then is good. For the rest, give the fire a larger extent in the sheet and run it in a new batch</td>
+</tr>
+</tbody>
+</table></div>
+<p>Every fire's folder has the full story:</p>
+<pre><code class="language-text">/projects/academic/negarkhodoe/wrf/batches/myfires/fires/CRANSTON_2018/gates/GATES.txt
+/projects/academic/negarkhodoe/wrf/batches/myfires/fires/CRANSTON_2018/logs/
+</code></pre>
+<h2 id="stopping">Stopping</h2>
+<pre><code class="language-bash">wrf-batch stop myfires CANYON_2025
+wrf-batch stop myfires
+</code></pre>
+<p>The first cancels one fire's jobs. The second cancels every fire in the batch and empties its queue. Output written so far is kept, and <code>retry</code> continues a stopped simulation from its last saved state.</p>
+<h2 id="changing-the-sheet-after-some-fires-have-run">Changing the sheet after some fires have run</h2>
+<p>Run <code>plan</code> again with the same <code>--name</code>. Fires that have already started keep their plan and their results; rows that are new or changed are planned afresh. Then <code>submit</code> again: only fires not yet in the queue are added.</p>
+<h2 id="emails">Emails</h2>
+<p>The cluster emails you when a fire's simulation job ends or fails. The short preparation jobs do not send mail. Change it with <code>wrf-me --mail ALL</code>, <code>wrf-me --mail NONE</code> or <code>wrf-me --mail END,FAIL</code>.</p>
+<nav class="pager"><a class="prev" href="sheet.html"><small>Previous</small>What the sheet needs</a><a class="next" href="settings.html"><small>Next</small>Settings</a></nav>
+<footer class="foot">Checked against the WRF 4.6.0 and WPS 4.6 source. Built from <code>src/status.md</code>.</footer>
+</article>
+</main>
+</div>
+<script>
+function toggleTheme(){var d=document.documentElement;var cur=d.getAttribute('data-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');var nx=cur==='dark'?'light':'dark';d.setAttribute('data-theme',nx);try{localStorage.setItem('theme',nx);}catch(e){}}
+</script>
+</body>
+</html>

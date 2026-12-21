@@ -2,7 +2,7 @@
 # Register a new input version: wrf-add-inputs FIRE SOURCE_DIR [--note TEXT] [--no-current]
 # Copies met_em files (and namelist.wps, geo_em, logs if present) into fires/FIRE/inputs/<date>_<hash>/,
 # writes MANIFEST.txt, runs gates A and B, locks the folder, and points 'current' at it if no gate failed.
-source "$(dirname "$(readlink -f "$0")")/../lib/wrfgate.sh"
+source "$(dirname "$(readlink -f "$0")")/../../lib/wrfgate.sh"
 wg_start
 [[ $# -ge 2 ]] || wg_die "usage: wrf-add-inputs FIRE SOURCE_DIR [--note TEXT] [--no-current]"
 FIRE=$1; SRC=$(readlink -f "$2"); shift 2

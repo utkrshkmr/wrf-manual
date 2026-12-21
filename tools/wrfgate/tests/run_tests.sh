@@ -1,0 +1,180 @@
+#!/bin/bash
+# End-to-end test of wrf-batch on a fake cluster (fake Slurm, fake WPS and WRF that write files the gates can read).
+# Needs python3 with numpy and netCDF4. usage: bash run_tests.sh [KEEP_DIR]
+set -u
+HERE=$(cd "$(dirname "$0")" && pwd)
+T=${1:-$(mktemp -d /tmp/wrfbatch_test.XXXXXX)}
+export WRF_ROOT=$T/root FAKE_SLURM=$T/slurm WG_WRF_RUN=$T/wrfrun PATH=$HERE/fake:$HERE/../bin:$PATH USER=${USER:-$(id -un)}
+export PYTHONPATH=$HERE/../lib FAKE_CORES=64
+mkdir -p "$WRF_ROOT/people/$USER" "$FAKE_SLURM/env" "$WG_WRF_RUN" "$T/work"
+printf 'NAME=Test Person\nEMAIL=test@buffalo.edu\nMAIL_TYPE=END,FAIL\n' > "$WRF_ROOT/people/$USER/profile.conf"
+touch "$WG_WRF_RUN/RRTMG_LW_DATA"; ln -sf "$HERE/fake/real.exe" "$HERE/fake/wrf.exe" "$WG_WRF_RUN/"
+PASS=0; FAIL=0
+ok()  { if eval "$2"; then PASS=$((PASS+1)); echo "  ok    $1"; else FAIL=$((FAIL+1)); echo "  FAIL  $1   [$2]"; fi; }
+st()  { python3 -c "import json,sys; d=json.load(open('$WRF_ROOT/batches/$1/fires/$2/state.json')); print(d.get('$3',''))" 2>/dev/null; }
+gate(){ python3 -c "import json; print(json.load(open('$WRF_ROOT/batches/$1/fires/$2/gates/gate_$3.json'))['status'])" 2>/dev/null; }
+plan(){ python3 -c "import json; print([e for e in json.load(open('$WRF_ROOT/batches/$1/plan.json'))['fires'] if e['id']=='$2'][0].get('$3',''))"; }
+weather() { python3 - "$@" <<'PY'
+import sys, os, datetime as dt
+sys.path.insert(0, os.environ["PYTHONPATH"])
+from wrfgate import hrrr
+root = os.path.join(os.environ["WRF_ROOT"], "inputs/weather/hrrr")
+s, e = [dt.datetime.strptime(x, "%Y-%m-%d_%H") for x in sys.argv[1:3]]
+for t in hrrr.hours(s, e):
+    p = hrrr.path(root, t, 1 if len(sys.argv) > 3 and t.hour == int(sys.argv[3]) else 0)   # one hour only as a 1-h forecast
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "wb") as f:
+        f.truncate(11_000_000)
+PY
+}
+
+cat > "$T/work/fires.csv" <<'CSV'
+Test sheet for wrf-batch,,,,,,,,
+,,,,,,,,
+OBJECTID,FIRE_NAME,YEAR_,GIS_ACRES,Ignition_Lat,Ignition_Lon,Sim_Start_T0,Sim_End,distance_m
+1,Alpha,2024,300,34.5000,-118.5000,2024-07-10 13:20:00,2024-07-12 09:00:00,20
+2,Bravo,2023,300,35.1000,-119.2000,2023-08-02 10:05:00,2023-08-02 14:30:00,10
+3,Charlie,2024,300,36.2000,-120.1000,2024-09-01 11:00:00,2024-09-03 00:00:00,10
+4,Delta,2024,300,37.0000,-121.0000,2024-09-10 12:30:00,2024-09-12 00:00:00,10
+5,Echo,2025,300,38.0000,-122.0000,2025-06-20 15:45:00,2025-06-22 00:00:00,10
+6,Foxtrot,2022,300,39.0000,-122.5000,2022-08-15 09:10:00,2022-08-17 00:00:00,10
+7,Golf,2018,300,33.7000,-116.8000,2018-07-25 11:41:00,2018-07-27 00:00:00,10
+8,Hotel,2024,300,34.9000,-117.4000,2024-10-01 14:00:00,2024-10-03 00:00:00,10
+9,India,2024,300,35.6000,-118.3000,2024-10-05 14:00:00,2024-10-07 00:00:00,10
+10,Juliet,2024,300,36.6000,-119.4000,2024-10-09 14:00:00,2024-10-11 00:00:00,350
+11,River,2021,300,36.9000,-119.9000,2021-08-01 14:00:00,2021-08-02 00:00:00,10
+12,River,2021,300,36.9500,-119.8000,2021-08-03 14:00:00,2021-08-04 00:00:00,10
+13,Kilo,2024,300,29.0000,-110.0000,2024-10-09 14:00:00,2024-10-11 00:00:00,10
+14,Lima,2024,300,,,2024-10-09 14:00:00,2024-10-11 00:00:00,10
+15,Mike,2024,300000,36.0000,-119.0000,2024-10-09 14:00:00,2024-10-11 00:00:00,10
+16,November,2024,300,40.0000,-123.0000,2024-10-09 14:00:00,2024-10-11 00:00:00,10
+17,Oscar,2024,300,34.2000,-118.1000,2024-11-10 14:00:00,2024-11-12 00:00:00,10
+18,Papa,2024,300,34.3000,-117.9000,2024-11-12 14:00:00,2024-11-10 00:00:00,10
+CSV
+python3 "$HERE/fake/make_static.py" 34.5,-118.5,9 35.1,-119.2,9 36.2,-120.1,9 37.0,-121.0,9 38.0,-122.0,9 39.0,-122.5,9 33.7,-116.8,9 34.9,-117.4,9 \
+  35.6,-118.3,9 36.6,-119.4,9 36.9,-119.9,9 36.95,-119.8,9 40.0,-123.0,9,noterrain 34.2,-118.1,9 || exit 1
+SET="--set min_fire_cells=55 --set max_sim_hours=6 --set restart_minutes=60 --set history_minutes=30 --set max_active=4"
+
+echo "== 1. plan"
+wrf-batch plan "$T/work/fires.csv" --name T1 $SET > "$T/work/plan.out" 2>&1; ok "plan runs" "[ $? -eq 0 ]"
+B=$WRF_ROOT/batches/T1
+ok "18 fires planned"                 "[ \$(python3 -c \"import json; print(len(json.load(open('$B/plan.json'))['fires']))\") -eq 18 ]"
+ok "Alpha ready"                      "[ \$(plan T1 ALPHA_2024 status) = ready ]"
+ok "local time to UTC (PDT +7)"       "[ \"\$(plan T1 ALPHA_2024 ignition)\" = 2024-07-10T20:20:00 ]"
+ok "local time to UTC (PST +8)"       "[ \"\$(plan T1 OSCAR_2024 ignition)\" = 2024-11-10T22:00:00 ]"
+ok "window starts 2 h before, on the hour" "[ \"\$(plan T1 ALPHA_2024 start)\" = 2024-07-10T18:00:00 ]"
+ok "window cut to 6 h after ignition, rounded up" "[ \"\$(plan T1 ALPHA_2024 end)\" = 2024-07-11T03:00:00 ]"
+ok "short fire keeps its own end"     "[ \"\$(plan T1 BRAVO_2023 end)\" = 2023-08-02T22:00:00 ]"
+ok "duplicate names get the sheet ID" "[ \$(plan T1 RIVER_2021_11 status) = ready ] && [ \$(plan T1 RIVER_2021_12 status) = ready ]"
+ok "ignition outside perimeter -> review" "[ \$(plan T1 JULIET_2024 status) = review ]"
+ok "outside the maps -> blocked"      "[ \$(plan T1 KILO_2024 status) = blocked ]"
+ok "no coordinates -> blocked"        "[ \$(plan T1 LIMA_2024 status) = blocked ]"
+ok "too large without extent -> blocked" "[ \$(plan T1 MIKE_2024 status) = blocked ]"
+ok "no terrain under the fire -> blocked" "[ \$(plan T1 NOVEMBER_2024 status) = blocked ]"
+ok "end before start -> blocked"      "[ \$(plan T1 PAPA_2024 status) = blocked ]"
+ok "fuel release older than the fire" "[ \$(plan T1 ALPHA_2024 fuel) = LF2023 ] && [ \$(plan T1 ECHO_2025 fuel) = LF2024 ] && [ \$(plan T1 GOLF_2018 fuel) = LF2016 ] && [ \$(plan T1 BRAVO_2023 fuel) = LF2022 ]"
+ok "older-fuel note for 2021/2022"    "grep -q 'older fuel map *3 fires' $B/PLAN.txt"
+ok "nothing submitted by plan"        "[ ! -e $FAKE_SLURM/jobs.json ]"
+
+echo "== 2. submit refuses without a budget; weather missing keeps fires waiting"
+wrf-batch submit T1 > "$T/work/s0.out" 2>&1; ok "no budget -> refused" "[ $? -ne 0 ] && grep -q budget $T/work/s0.out"
+wrf-batch submit T1 --budget 100000 --dry-run > "$T/work/s1.out" 2>&1; ok "dry run submits nothing" "[ ! -e $FAKE_SLURM/jobs.json ] && [ ! -e $B/budget.json ]"
+weather 2024-07-10_18 2024-07-11_03 22       # Alpha (one hour only available as a forecast)
+weather 2023-08-02_15 2023-08-02_22          # Bravo
+weather 2024-09-01_16 2024-09-02_00          # Charlie
+weather 2024-09-10_17 2024-09-11_02          # Delta
+weather 2025-06-20_20 2025-06-21_05          # Echo
+weather 2022-08-15_14 2022-08-15_23          # Foxtrot
+weather 2018-07-25_16 2018-07-26_01          # Golf
+weather 2024-10-01_19 2024-10-02_03          # Hotel
+weather 2024-10-05_19 2024-10-06_03          # India
+wrf-batch weather T1 --check > "$T/work/w.out" 2>&1
+ok "weather --check counts what is missing" "grep -Eq '^[1-9][0-9]* hourly weather files' $T/work/w.out"
+# behaviours of the fake cluster, per fire and stage
+echo "FAKE_WRF_STOP_AFTER_H=3"   > $FAKE_SLURM/env/X_BRAVO_2023      # killed at the time limit twice -> three jobs in a row
+echo "FAKE_WRF_STOP_AFTER_H=1"   > $FAKE_SLURM/env/X_CHARLIE_2024    # too slow -> stops after max_segments
+echo "FAKE_WRF=crash"            > $FAKE_SLURM/env/X_DELTA_2024
+echo "FAKE_WRF=edge"             > $FAKE_SLURM/env/X_ECHO_2025
+echo "FAKE_NO_FUEL=1"            > $FAKE_SLURM/env/W_FOXTROT_2022
+echo "FAKE_REAL_FAIL=1"          > $FAKE_SLURM/env/P_GOLF_2018
+echo "FAKE_WRF_STOP_AFTER_H=0.5" > $FAKE_SLURM/env/X_HOTEL_2024      # killed before the first restart file
+wrf-batch submit T1 --budget 100000 > "$T/work/s2.out" 2>&1; ok "submit runs" "[ $? -eq 0 ]"
+ok "review fire not queued by default" "! grep -q JULIET $B/budget.json"
+ok "at most 4 fires started"          "[ \$(ls $B/fires | wc -l) -eq 4 ]"
+ok "the others wait in the queue"     "grep -q 'in the queue' $B/STATUS.txt"
+drain > "$T/work/drain1.out" 2>&1
+wrf-batch status T1 > "$T/work/status1.out" 2>&1
+
+echo "== 3. outcomes"
+ok "Alpha done, all gates"            "[ \$(st T1 ALPHA_2024 status) = done ] && [ \$(gate T1 ALPHA_2024 A) != FAIL ] && [ \$(gate T1 ALPHA_2024 B) != FAIL ] && [ \$(gate T1 ALPHA_2024 C) != FAIL ] && [ \$(gate T1 ALPHA_2024 D) != FAIL ] && [ \$(gate T1 ALPHA_2024 E) = PASS ]"
+ok "Alpha ran in one job"             "[ \$(st T1 ALPHA_2024 segment) -eq 1 ]"
+ok "Alpha used the forecast file for the missing hour" "[ \$(ls $B/fires/ALPHA_2024/inputs/met_em.d01.* | wc -l) -eq 10 ] && [ \$(ls $B/fires/ALPHA_2024/inputs/met_em.d02.* | wc -l) -eq 1 ]"
+ok "inputs locked read-only"          "[ ! -w $B/fires/ALPHA_2024/inputs/MANIFEST.txt ] || [ \$(id -u) -eq 0 ]"
+ok "Bravo done after 3 jobs (restart chain)" "[ \$(st T1 BRAVO_2023 status) = done ] && [ \$(st T1 BRAVO_2023 segment) -eq 3 ] && [ \$(gate T1 BRAVO_2023 E) = PASS ]"
+ok "Bravo: old restart files pruned"  "[ \$(ls $B/fires/BRAVO_2023/run/wrfrst_d01_* | wc -l) -le 2 ]"
+ok "Bravo: history continuous"        "[ \$(ls $B/fires/BRAVO_2023/run/wrfout_d02_* | wc -l) -eq 15 ]"
+ok "Charlie failed at max_segments"   "[ \$(st T1 CHARLIE_2024 status) = failed ] && st T1 CHARLIE_2024 detail | grep -q 'most allowed'"
+ok "Delta failed: crash"              "[ \$(st T1 DELTA_2024 status) = failed ] && st T1 DELTA_2024 detail | grep -q crashed"
+ok "Echo done at the domain edge"     "[ \$(st T1 ECHO_2025 status) = done ] && st T1 ECHO_2025 detail | grep -q edge && [ \$(gate T1 ECHO_2025 E) = WARN ]"
+ok "Slurm sees failed jobs as failed" "python3 -c \"import json; j=json.load(open('$FAKE_SLURM/jobs.json')); assert sum(x['state']=='FAILED' for x in j) >= 5\""
+ok "Foxtrot failed at gate A, nothing after" "[ \$(st T1 FOXTROT_2022 status) = failed ] && [ \$(st T1 FOXTROT_2022 stage) = W ] && [ ! -d $B/fires/FOXTROT_2022/prep ]"
+ok "Golf failed at gate C, no simulation" "[ \$(st T1 GOLF_2018 status) = failed ] && [ \$(st T1 GOLF_2018 stage) = P ] && [ ! -d $B/fires/GOLF_2018/run ]"
+ok "Hotel failed: no restart"         "[ \$(st T1 HOTEL_2024 status) = failed ] && st T1 HOTEL_2024 detail | grep -q 'without a newer restart'"
+ok "India ran after others finished"  "[ \$(st T1 INDIA_2024 status) = done ]"
+ok "River fires still waiting for weather" "[ ! -d $B/fires/RIVER_2021_11 ] && grep RIVER_2021_11 $B/STATUS.txt | grep -q waiting"
+ok "no job left in the queue"         "grep -q '; 0 still queued' $T/work/drain1.out"
+
+echo "== 4. retry, late weather, review fire"
+rm $FAKE_SLURM/env/X_DELTA_2024 $FAKE_SLURM/env/W_FOXTROT_2022 $FAKE_SLURM/env/P_GOLF_2018
+wrf-batch retry T1 DELTA_2024 > "$T/work/r1.out" 2>&1; wrf-batch retry T1 FOXTROT_2022 >> "$T/work/r1.out" 2>&1; wrf-batch retry T1 GOLF_2018 >> "$T/work/r1.out" 2>&1
+weather 2021-08-01_19 2021-08-02_07; weather 2021-08-03_19 2021-08-04_07; weather 2024-10-09_19 2024-10-10_03
+wrf-batch submit T1 --only JULIET_2024 >> "$T/work/r1.out" 2>&1
+drain > "$T/work/drain2.out" 2>&1
+ok "Delta done after retry"           "[ \$(st T1 DELTA_2024 status) = done ]"
+wrf-batch retry T1 CHARLIE_2024 > /dev/null 2>&1; drain > /dev/null 2>&1
+ok "retry gives one more job, resumed from the last saved state" "[ \$(st T1 CHARLIE_2024 segment) -eq 3 ] && ls $B/fires/CHARLIE_2024/run/ | grep -q logs_before_ && grep -q 'restart = .true.' $B/fires/CHARLIE_2024/run/namelist.input && grep -q 'start_hour = 19' $B/fires/CHARLIE_2024/run/namelist.input && st T1 CHARLIE_2024 detail | grep -q '20:00'"
+ok "Foxtrot done after retry (W again)" "[ \$(st T1 FOXTROT_2022 status) = done ] && [ \$(gate T1 FOXTROT_2022 A) != FAIL ]"
+ok "failed gate result kept aside"    "ls $B/fires/FOXTROT_2022/gates/ | grep -q 'gate_A.json.before_'"
+ok "Golf done after retry (P again)"  "[ \$(st T1 GOLF_2018 status) = done ]"
+ok "River fires ran once weather arrived" "[ \$(st T1 RIVER_2021_11 status) = done ] && [ \$(st T1 RIVER_2021_12 status) = done ]"
+ok "review fire runs when named"      "[ \$(st T1 JULIET_2024 status) = done ]"
+ok "blocked fire cannot be queued"    "wrf-batch submit T1 --only KILO_2024 2>&1 | grep -q 'blocked, not added'"
+
+echo "== 5. budget, stop, lost follower"
+wrf-batch plan "$T/work/fires.csv" --name T2 $SET > /dev/null 2>&1
+B2=$WRF_ROOT/batches/T2
+wrf-batch submit T2 --budget 100 --only ALPHA_2024 > "$T/work/b1.out" 2>&1
+ok "over budget before starting -> waits" "[ ! -d $B2/fires/ALPHA_2024 ] && grep ALPHA_2024 $B2/STATUS.txt | grep -q 'over the budget'"
+echo "FAKE_SPS=4.0" > $FAKE_SLURM/env/P_ALPHA_2024                    # slow test run -> the simulation costs more than planned
+wrf-batch submit T2 --budget 600 --only ALPHA_2024 > "$T/work/b2.out" 2>&1; drain > "$T/work/drain3.out" 2>&1
+ok "measured cost over budget -> held, not submitted" "[ \$(st T2 ALPHA_2024 status) = held ] && [ ! -e $B2/fires/ALPHA_2024/run/rsl.error.0000 ]"
+wrf-batch submit T2 --budget 50000 --only ALPHA_2024 > /dev/null 2>&1; wrf-batch retry T2 ALPHA_2024 > "$T/work/b3.out" 2>&1
+ok "held fire submitted after budget raised" "[ \$(st T2 ALPHA_2024 status) = queued ]"
+wrf-batch stop T2 ALPHA_2024 > "$T/work/b4.out" 2>&1
+ok "stop cancels the fire's jobs"     "[ \$(st T2 ALPHA_2024 status) = stopped ] && [ \$(python3 -c \"import json; print(sum(j['state']=='PENDING' for j in json.load(open('$FAKE_SLURM/jobs.json'))))\") -lt 20 ]"
+drain > /dev/null 2>&1
+wrf-batch retry T2 ALPHA_2024 > /dev/null 2>&1
+python3 - <<PY                                                            # lose the follower job: mark it cancelled
+import json
+p = "$FAKE_SLURM/jobs.json"; j = json.load(open(p))
+fol = json.load(open("$B2/fires/ALPHA_2024/state.json"))["follower"]
+[x.update(state="CANCELLED") for x in j if x["id"] == str(fol)]
+json.dump(j, open(p, "w"))
+PY
+drain > /dev/null 2>&1
+ok "fire stuck when its follower is lost" "[ \$(st T2 ALPHA_2024 status) = queued ]"
+wrf-batch status T2 > "$T/work/b5.out" 2>&1; drain > /dev/null 2>&1
+ok "status moves a stuck fire on"     "grep -q 'not moved on' $T/work/b5.out && [ \$(st T2 ALPHA_2024 status) = done ]"
+ok "budget accounts used core-hours"  "python3 -c \"import json; b=json.load(open('$B2/budget.json')); assert 0 < sum(b['fires']['ALPHA_2024'].values()) < 50000\""
+
+echo "== 6. re-plan keeps started fires; ledger; real sheet"
+wrf-batch plan "$T/work/fires.csv" --name T1 $SET --set max_sim_hours=3 > /dev/null 2>&1
+ok "re-plan leaves a started fire's plan alone" "[ \"\$(plan T1 ALPHA_2024 end)\" = 2024-07-11T03:00:00 ]"
+ok "re-plan changes a fire not started" "[ \"\$(plan T1 HOTEL_2024 end)\" = 2024-10-02T03:00:00 ] || [ -d $B/fires/HOTEL_2024 ]"
+ok "ledger chain intact"              "python3 -m wrfgate.ledger verify | grep -q '^OK'"
+ok "ledger names the person and every command" "grep -q 'Test Person' $WRF_ROOT/ledger/commands.jsonl && grep -q 'wrf-batch submit T1 --budget 100000' $WRF_ROOT/ledger/commands.jsonl && grep -q batch_fire_done $WRF_ROOT/ledger/commands.jsonl"
+if [ -f "${REAL_SHEET:-/nonexistent}" ]; then
+  wrf-batch plan "$REAL_SHEET" --name REAL > "$T/work/real.out" 2>&1; ok "the real sheet plans" "[ $? -eq 0 ] && grep -q '75 fires in the sheet' $T/work/real.out"
+fi
+echo; echo "passed $PASS, failed $FAIL   (files kept in $T)"
+[ $FAIL -eq 0 ]

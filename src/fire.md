@@ -115,7 +115,7 @@ Editing a column changes that fuel type everywhere it occurs. The third group, `
 
 Two consequences:
 
-- **Code 204 crashes a default run.** It maps to category 54, but the built-in table stops at 53, so WRF stops with `fuel category out of bounds`. This is the code-204 crash we hit. The fix is a `namelist.fire` with `nfuelcats = 54` and 54 columns, such as `test/em_fire/namelist.fire.sb40` in the WRF source.
+- **Code 204 crashes a default run.** It maps to category 54, but the built-in table stops at 53, so WRF stops with `fuel category out of bounds`. This is the code-204 crash we hit. The fix is a `namelist.fire` with `nfuelcats = 54` and 54 columns, such as `test/em_fire/namelist.fire.sb40` in the WRF source. Batch runs use exactly that file for every fire: its values equal WRF's built-in ones, and only the count differs.
 - **The lookup ends at 204.** A code of 0, or above 204 (LANDFIRE's missing value is 205), is outside the table. Check `NFUEL_CAT` for stray values before running.
 
 ## Outputs to look at

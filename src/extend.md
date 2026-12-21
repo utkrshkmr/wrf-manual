@@ -24,12 +24,13 @@ lead: Most research questions come down to one of a few kinds of change: the fue
 
 ## How a change becomes a run
 
-Every change ends up in one of two places, and that decides what you do next with the [gating system](gates.html):
+Every change ends up in one of two places, and that decides how a [batch](batch.html) picks it up:
 
-- **A change to the inputs** (a new fuel map, terrain, a moisture map, a perimeter written into a file): register it as a new input version with `wrf-add-inputs`, so gates A and B check it and the old version stays untouched.
-- **A change to the namelists** (`&fire` options, `namelist.fire` columns): copy the fire's spec to a new folder, edit the copy, and run gates C and D on it before `wrf-submit`.
+- **A change to the model settings** (`&fire` options in `namelist.input`, columns of `namelist.fire`): copy the template, edit the copy, and plan a batch with `--set base_namelist=/full/path/namelist.input` or `--set namelist_fire=/full/path/namelist.fire`. Every fire in that batch runs with it, and gates C and D check each fire before its simulation is submitted. See [Settings](settings.html#the-model-settings).
+- **A different fuel map**: add it as a named layer beside the LANDFIRE releases (`wrf-static --wire` gives it a name), and put that name in the sheet's `Fuel` column for the fires that should use it. Gates A and B check the inputs built from it.
+- **A change written into one fire's input files** (a moisture map in `wrfinput_d02`, a perimeter, an edited fuel map for one run): the batch does not do this yet. It builds every fire's inputs itself and does not take edited files. The earlier one-fire-at-a-time commands, which do, are kept in the code under `bin/legacy/`.
 
-Either way the run's manifest records exactly which inputs and which namelists it used, so a variant can never be mistaken for the baseline.
+A baseline and a variant are two batches with different names, so their results never mix, and each batch's `batch.conf` records the settings it ran with.
 
 ## Output for analysis
 

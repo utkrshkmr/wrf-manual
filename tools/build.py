@@ -21,19 +21,17 @@ NAV = [
     ("Start here", [
         ("index", "Overview"),
         ("start", "Set up (once)"),
-        ("newfire", "Your own fire"),
-    ]),
-    ("Fires we have run", [
-        ("fire-eaton", "Eaton 2025"),
-        ("fire-canyon", "Canyon 2025"),
-        ("fire-cranston", "Cranston 2018"),
-        ("fire-long", "Long 2024"),
+        ("batch", "Run a sheet of fires"),
+        ("sheet", "What the sheet needs"),
+        ("status", "Follow it and fix what stops"),
+        ("settings", "Settings"),
     ]),
     ("Help", [
         ("skill", "AI chat helper"),
     ]),
     ("How it works", [
-        ("gates", "The checks behind each step"),
+        ("how", "What happens to each fire"),
+        ("gates", "What each check tests"),
     ]),
     ("Advanced: research inputs", [
         ("extend", "Where each change goes"),
@@ -55,21 +53,13 @@ NAV = [
         ("run", "Running it on Slurm"),
         ("reference", "Reference and failures"),
     ]),
-    ("Our work on CCR", [
-        ("setup", "WPS on CCR: setup so far"),
-        ("fuelmatch", "The fuel-map mismatch"),
-        ("campaign", "The scaling campaign"),
-        ("scaling", "Scaling and the elbow"),
-        ("costmodel", "Cost model and node formula"),
-        ("queue", "Queue waits and cost"),
-        ("lessons", "What went wrong, what we learnt"),
-        ("design", "The workflow we designed"),
-    ]),
 ]
 
 # Pages kept in src/ but not published for now (the "Our work on CCR" section).
 HIDDEN = {"setup", "fuelmatch", "campaign", "scaling", "costmodel", "queue", "lessons", "design",
-          "quickstart", "example", "fire-airport", "fire-bradford", "fire-carmel"}
+          "quickstart", "example", "fire-airport", "fire-bradford", "fire-carmel",
+          # the one-fire-at-a-time pages, kept for reference; the site now covers batch runs only
+          "newfire", "fire-eaton", "fire-canyon", "fire-cranston", "fire-long"}
 NAV = [(g, [(s, t) for s, t in items if s not in HIDDEN]) for g, items in NAV]
 NAV = [(g, items) for g, items in NAV if items]
 
@@ -153,6 +143,22 @@ def includes(text):
     return re.sub(r"^\{\{include:([\w./-]+)\}\}\s*$", rep, text, flags=re.M)
 
 
+def settings(text):
+    """{{settings}} -> the table of wrf-batch settings, from the code itself."""
+    if "{{settings}}" not in text:
+        return text
+    import sys
+    sys.path.insert(0, str(ROOT / "tools" / "wrfgate" / "lib"))
+    from wrfgate.plan import SETTINGS
+    out = []
+    for k, v, d in SETTINGS:
+        if d is None:
+            out += ["", f"### {k}", "", "| Setting | Default | Meaning |", "| --- | --- | --- |"]
+        else:
+            out.append(f"| `{k}` | {('`' + str(v) + '`') if str(v) else '(blank)'} | {d[0].upper() + d[1:]} |")
+    return text.replace("{{settings}}", "\n".join(out) + "\n")
+
+
 def slugify(s):
     s = re.sub(r"<[^>]+>", "", s)
     return re.sub(r"[^a-z0-9]+", "-", html.unescape(s).lower()).strip("-")
@@ -181,7 +187,7 @@ def build():
         (OUT / f"{h}.html").unlink(missing_ok=True)
     for slug in FLAT:
         meta, text = parse(SRC / f"{slug}.md")
-        text = figures(includes(text))
+        text = figures(includes(settings(text)))
         body = markdown.markdown(text, extensions=["tables", "fenced_code", "md_in_html", "attr_list"])
         body = re.sub(r'<a href="(%s)\.html[^"]*">(.*?)</a>' % "|".join(sorted(HIDDEN)), r"\2", body)
         body = re.sub(r"<table>", '<div class="tbl"><table>', body)

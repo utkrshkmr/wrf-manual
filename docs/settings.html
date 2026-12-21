@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings · WRF-Fire Manual</title>
+<meta name="description" content="Every fire in a batch is planned with the same settings. The defaults are the lab&#x27;s; change one when the plan is not what you want. You rarely need more than the first one.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
+</head>
+<body>
+<div class="topbar"><a href="index.html">WRF-Fire Manual</a><button type="button" onclick="document.querySelector('.side').classList.add('open')">Menu</button></div>
+<div class="layout">
+<nav class="side" aria-label="Site">
+<button type="button" class="close" onclick="this.parentNode.classList.remove('open')">Close</button>
+<a class="brand" href="index.html"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" rx="8" fill="#b4501f"/><path d="M15 5c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-5 3-7 0 3 1 4 2 4 0-3 0-6 1-9z" fill="#f6e2d5"/></svg><b>WRF-Fire Manual<span>WPS → WRF on UB CCR</span></b></a>
+<h4>Start here</h4><ol>
+<li><a href="index.html"><span class="n"></span><span>Overview</span></a></li>
+<li><a href="start.html"><span class="n">0</span><span>Set up (once)</span></a></li>
+<li><a href="batch.html"><span class="n">1</span><span>Run a sheet of fires</span></a></li>
+<li><a href="sheet.html"><span class="n">2</span><span>What the sheet needs</span></a></li>
+<li><a href="status.html"><span class="n">3</span><span>Follow it and fix what stops</span></a></li>
+<li><a href="settings.html" class="on"><span class="n">4</span><span>Settings</span></a></li>
+</ol>
+<h4>Help</h4><ol>
+<li><a href="skill.html"><span class="n">5</span><span>AI chat helper</span></a></li>
+</ol>
+<h4>How it works</h4><ol>
+<li><a href="how.html"><span class="n">6</span><span>What happens to each fire</span></a></li>
+<li><a href="gates.html"><span class="n">7</span><span>What each check tests</span></a></li>
+</ol>
+<h4>Advanced: research inputs</h4><ol>
+<li><a href="extend.html"><span class="n">8</span><span>Where each change goes</span></a></li>
+<li><a href="moisture.html"><span class="n">9</span><span>Fuel moisture</span></a></li>
+<li><a href="fuelmap.html"><span class="n">10</span><span>The fuel map</span></a></li>
+<li><a href="fuelprops.html"><span class="n">11</span><span>How a fuel type burns</span></a></li>
+<li><a href="ignitions.html"><span class="n">12</span><span>Ignitions and perimeters</span></a></li>
+<li><a href="terrain.html"><span class="n">13</span><span>Terrain and slope</span></a></li>
+<li><a href="coupling.html"><span class="n">14</span><span>Fire and atmosphere</span></a></li>
+</ol>
+<h4>WRF mechanics</h4><ol>
+<li><a href="env.html"><span class="n">15</span><span>Environment and data</span></a></li>
+<li><a href="domain.html"><span class="n">16</span><span>Domain design</span></a></li>
+<li><a href="geogrid.html"><span class="n">17</span><span>Static data (geogrid)</span></a></li>
+<li><a href="ungrib.html"><span class="n">18</span><span>Weather (ungrib)</span></a></li>
+<li><a href="metgrid.html"><span class="n">19</span><span>Merge (metgrid)</span></a></li>
+<li><a href="real.html"><span class="n">20</span><span>real.exe and namelist.input</span></a></li>
+<li><a href="fire.html"><span class="n">21</span><span>The fire model</span></a></li>
+<li><a href="run.html"><span class="n">22</span><span>Running it on Slurm</span></a></li>
+<li><a href="reference.html"><span class="n">23</span><span>Reference and failures</span></a></li>
+</ol>
+<button type="button" class="theme-btn" onclick="toggleTheme()">Light / dark</button>
+</nav>
+<main>
+<article class="page">
+<p class="kicker">Step 2, optional</p>
+<h1>Settings</h1>
+<p class="lead">Every fire in a batch is planned with the same settings. The defaults are the lab's; change one when the plan is not what you want. You rarely need more than the first one.</p>
+<nav class="toc"><b>On this page</b><ul><li><a href="#changing-a-setting">Changing a setting</a></li><li><a href="#the-ones-you-are-most-likely-to-change">The ones you are most likely to change</a></li><li><a href="#every-setting">Every setting</a></li><li><a href="#lab-wide-defaults">Lab-wide defaults</a></li><li><a href="#the-model-settings">The model settings</a></li></ul></nav>
+<h2 id="changing-a-setting">Changing a setting</h2>
+<p>For one batch, add <code>--set</code> to <code>plan</code>, once per setting. The plan is made again with it, and the batch remembers it:</p>
+<pre><code class="language-bash">wrf-batch plan /projects/academic/negarkhodoe/wrf/people/$USER/work/fires.xlsx --name myfires --set max_sim_hours=24
+wrf-batch plan /projects/academic/negarkhodoe/wrf/people/$USER/work/fires.xlsx --name myfires --set max_sim_hours=24 --set history_minutes=30
+</code></pre>
+<p>To see what a batch is using, and what every setting means:</p>
+<pre><code class="language-bash">wrf-batch settings myfires
+</code></pre>
+<p>Settings apply to fires that have not started. A fire that has started keeps the plan it started with.</p>
+<h2 id="the-ones-you-are-most-likely-to-change">The ones you are most likely to change</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>Change it when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>max_sim_hours</code></td>
+<td>72</td>
+<td>You want every fire's first day only (<code>24</code>), or two days (<code>48</code>). This is the biggest lever on cost: 24 instead of 72 cuts the Tier A sheet from about 977,000 core-hours to 296,000</td>
+</tr>
+<tr>
+<td><code>history_minutes</code></td>
+<td>15</td>
+<td>Output is taking too much room: <code>30</code> halves it</td>
+</tr>
+<tr>
+<td><code>max_active</code></td>
+<td>10</td>
+<td>You want fewer of your jobs in the queue at once, or more</td>
+</tr>
+<tr>
+<td><code>max_fire_cells</code></td>
+<td>811</td>
+<td>A very large fire is blocked and you accept the cost of a larger area</td>
+</tr>
+<tr>
+<td><code>extent_factor</code></td>
+<td>2.0</td>
+<td>Fires keep stopping at the edge of their area (raise it), or the areas are wastefully large (lower it). An extent in the sheet is better than either</td>
+</tr>
+<tr>
+<td><code>constraint</code>, <code>cores_per_node</code></td>
+<td><code>SAPPHIRE-RAPIDS-IB</code>, 64</td>
+<td>You want another node type: <code>ICE-LAKE-IB</code> with 56, or <code>CASCADE-LAKE-IB</code> with 40. Set both, and <code>cost_a_us</code> to 169 or 207</td>
+</tr>
+</tbody>
+</table></div>
+<p>One fire can also be given its own hours or fuel map in the sheet: see <a href="sheet.html#optional-per-fire">the optional columns</a>.</p>
+<h2 id="every-setting">Every setting</h2>
+<h3 id="times">Times</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>timezone</code></td>
+<td><code>America/Los_Angeles</code></td>
+<td>Time zone of the sheet's local times (not used for columns given in UTC)</td>
+</tr>
+<tr>
+<td><code>spinup_hours</code></td>
+<td><code>2</code></td>
+<td>Hours of weather simulated before the ignition, so the winds settle</td>
+</tr>
+<tr>
+<td><code>default_sim_hours</code></td>
+<td><code>24</code></td>
+<td>Hours simulated after ignition when the sheet gives no end time</td>
+</tr>
+<tr>
+<td><code>max_sim_hours</code></td>
+<td><code>72</code></td>
+<td>Longest time simulated after ignition; a fire that lasted longer is cut here</td>
+</tr>
+<tr>
+<td><code>history_minutes</code></td>
+<td><code>15</code></td>
+<td>Minutes between saved pictures of the fire area</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="simulated-area">Simulated area</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>extent_factor</code></td>
+<td><code>2.0</code></td>
+<td>Without an extent in the sheet, the fire is given room to reach this many times sqrt(final area) from the ignition</td>
+</tr>
+<tr>
+<td><code>margin_km</code></td>
+<td><code>3.0</code></td>
+<td>Clear ground kept between the fire's extent and the edge of the fire area</td>
+</tr>
+<tr>
+<td><code>min_fire_cells</code></td>
+<td><code>217</code></td>
+<td>Smallest fire area, in 100 m cells per side</td>
+</tr>
+<tr>
+<td><code>max_fire_cells</code></td>
+<td><code>811</code></td>
+<td>Largest fire area, in 100 m cells per side; a fire needing more is blocked</td>
+</tr>
+<tr>
+<td><code>outer_margin_cells</code></td>
+<td><code>15</code></td>
+<td>900 m cells of weather domain around the fire area, each side</td>
+</tr>
+<tr>
+<td><code>min_outer_cells</code></td>
+<td><code>97</code></td>
+<td>Smallest weather domain, in 900 m cells per side (97 lets one 64-core node be used fully)</td>
+</tr>
+<tr>
+<td><code>outer_dx_m</code></td>
+<td><code>900</code></td>
+<td>Cell size of the weather domain, metres</td>
+</tr>
+<tr>
+<td><code>fire_ratio</code></td>
+<td><code>9</code></td>
+<td>Weather-domain cell / fire-area cell (900 m / 9 = 100 m)</td>
+</tr>
+<tr>
+<td><code>fire_mesh_ratio</code></td>
+<td><code>4</code></td>
+<td>Fire-area cell / fire-mesh cell (100 m / 4 = 25 m)</td>
+</tr>
+<tr>
+<td><code>min_patch</code></td>
+<td><code>12</code></td>
+<td>Fewest cells per side that each processor core is given</td>
+</tr>
+<tr>
+<td><code>time_step_s</code></td>
+<td><code>3</code></td>
+<td>Model time step, seconds</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="data">Data</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>fuel_root</code></td>
+<td><code>static/landfire</code></td>
+<td>Folder of the LANDFIRE fuel maps (one folder per release)</td>
+</tr>
+<tr>
+<td><code>fuel_releases</code></td>
+<td><code>2016,2022,2023,2024,2025</code></td>
+<td>Releases assumed when that folder cannot be listed</td>
+</tr>
+<tr>
+<td><code>terrain_layer</code></td>
+<td><code>static/elevation/CA_1s</code></td>
+<td>Fine elevation map for the fire area</td>
+</tr>
+<tr>
+<td><code>weather_dir</code></td>
+<td><code>inputs/weather/hrrr</code></td>
+<td>Where the HRRR weather files are kept</td>
+</tr>
+<tr>
+<td><code>base_namelist</code></td>
+<td>(blank)</td>
+<td>The model settings every fire starts from; blank = the release's templates/namelist.input</td>
+</tr>
+<tr>
+<td><code>namelist_fire</code></td>
+<td>(blank)</td>
+<td>The fuel table (namelist.fire) copied into every run; blank = the release's templates/namelist.fire.sb40 (WRF's own values, with code 204 allowed); none = no file</td>
+</tr>
+<tr>
+<td><code>bounds</code></td>
+<td><code>32.0,42.2,-125.0,-114.0</code></td>
+<td>South,north,west,east: an ignition outside this box is blocked</td>
+</tr>
+<tr>
+<td><code>max_ignition_outside_m</code></td>
+<td><code>200</code></td>
+<td>An ignition point further than this outside the mapped perimeter is set aside for review</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="cluster">Cluster</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>partition</code></td>
+<td><code>general-compute</code></td>
+<td>Slurm partition</td>
+</tr>
+<tr>
+<td><code>qos</code></td>
+<td><code>general-compute</code></td>
+<td>Slurm QOS</td>
+</tr>
+<tr>
+<td><code>account</code></td>
+<td>(blank)</td>
+<td>Slurm account; blank = your default</td>
+</tr>
+<tr>
+<td><code>constraint</code></td>
+<td><code>SAPPHIRE-RAPIDS-IB</code></td>
+<td>Node type the simulations run on</td>
+</tr>
+<tr>
+<td><code>cores_per_node</code></td>
+<td><code>64</code></td>
+<td>Cores on that node type</td>
+</tr>
+<tr>
+<td><code>max_nodes</code></td>
+<td><code>24</code></td>
+<td>Most nodes one fire may use</td>
+</tr>
+<tr>
+<td><code>wall_target_h</code></td>
+<td><code>60</code></td>
+<td>A fire gets more nodes until one job is expected to finish within this many hours</td>
+</tr>
+<tr>
+<td><code>wall_limit_h</code></td>
+<td><code>72</code></td>
+<td>Longest job the cluster allows, hours</td>
+</tr>
+<tr>
+<td><code>wall_margin</code></td>
+<td><code>1.5</code></td>
+<td>Safety factor on the expected run time</td>
+</tr>
+<tr>
+<td><code>max_segments</code></td>
+<td><code>3</code></td>
+<td>Most jobs in a row for one fire (each resumes from the last saved state)</td>
+</tr>
+<tr>
+<td><code>restart_minutes</code></td>
+<td><code>720</code></td>
+<td>Simulated minutes between saved states to resume from</td>
+</tr>
+<tr>
+<td><code>keep_restarts</code></td>
+<td><code>2</code></td>
+<td>Saved states kept per fire while it runs (older ones are removed; 0 keeps all)</td>
+</tr>
+<tr>
+<td><code>keep_test_output</code></td>
+<td><code>0</code></td>
+<td>1 keeps the output file of the 2-minute test run; 0 removes it once the test is checked</td>
+</tr>
+<tr>
+<td><code>smoke_minutes</code></td>
+<td><code>2</code></td>
+<td>Simulated minutes of the test run that measures the speed</td>
+</tr>
+<tr>
+<td><code>max_active</code></td>
+<td><code>10</code></td>
+<td>Most fires in progress at once</td>
+</tr>
+<tr>
+<td><code>cost_a_us</code></td>
+<td><code>114</code></td>
+<td>Cost model: microseconds per column update on this node type</td>
+</tr>
+<tr>
+<td><code>cost_k</code></td>
+<td><code>110</code></td>
+<td>Cost model: overhead constant for small patches</td>
+</tr>
+<tr>
+<td><code>bytes_per_cell_frame</code></td>
+<td><code>2744</code></td>
+<td>Output size model: bytes per fire-area cell per saved picture (measured on Eaton)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="lab-wide-defaults">Lab-wide defaults</h2>
+<p>A setting that should hold for every batch goes in one file, as <code>key = value</code> lines:</p>
+<pre><code class="language-text">/projects/academic/negarkhodoe/wrf/batch.conf
+</code></pre>
+<p>Order, later wins: the built-in default, that file, the batch's own earlier settings, <code>--set</code>.</p>
+<h2 id="the-model-settings">The model settings</h2>
+<p>Physics, vertical levels and fire-model options are the same for every fire and come from one file, a <code>namelist.input</code> that the batch fills in with each fire's times, grid and ignition:</p>
+<pre><code class="language-text">/projects/academic/negarkhodoe/wrf/pipeline/current/templates/namelist.input
+</code></pre>
+<p>The fuel table, <code>namelist.fire</code>, is likewise the same for every fire: WRF's own <code>namelist.fire.sb40</code>, whose values equal the built-in ones but which also accepts fuel code 204. Dead fuel moisture is the single value in it, 8% (<code>fuelmc_g = 0.08</code>), for every fire; <a href="moisture.html">Fuel moisture</a> describes the other ways to set it.</p>
+<p>To run a batch with different physics, copy that file, edit the copy, and point the batch at it with <code>--set base_namelist=/full/path/to/your/namelist.input</code>. The lines the batch fills in itself (dates, run length, grid sizes, time step, ignition, output and restart intervals) are overwritten whatever the file says. What each option does is on <a href="real.html">real.exe and namelist.input</a> and <a href="fire.html">The fire model</a>.</p>
+<nav class="pager"><a class="prev" href="status.html"><small>Previous</small>Follow it and fix what stops</a><a class="next" href="skill.html"><small>Next</small>AI chat helper</a></nav>
+<footer class="foot">Checked against the WRF 4.6.0 and WPS 4.6 source. Built from <code>src/settings.md</code>.</footer>
+</article>
+</main>
+</div>
+<script>
+function toggleTheme(){var d=document.documentElement;var cur=d.getAttribute('data-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');var nx=cur==='dark'?'light':'dark';d.setAttribute('data-theme',nx);try{localStorage.setItem('theme',nx);}catch(e){}}
+</script>
+</body>
+</html>

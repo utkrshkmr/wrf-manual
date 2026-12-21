@@ -1,0 +1,17 @@
+#!/usr/bin/env python3
+import os, sys, datetime as dt
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from fakelib import *
+t = nml()
+md = int(vals(t, "max_dom")[0])
+if not os.path.exists("geo_em.d01.nc"):
+    open("metgrid.log", "w").write("ERROR: geo_em.d01.nc not found\n"); sys.exit(1)
+for d in range(1, md + 1):
+    s, e = when(vals(t, "start_date")[d - 1]), when(vals(t, "end_date")[d - 1])
+    k = s
+    while k <= e:
+        if not os.path.exists(f"FILE:{k:%Y-%m-%d_%H}"):
+            open("metgrid.log", "w").write(f"ERROR: FILE:{k:%Y-%m-%d_%H} not found\n"); sys.exit(1)
+        write_met_em(t, d, k)
+        k += dt.timedelta(hours=1)
+open("metgrid.log", "w").write("!  Successful completion of program metgrid.exe  !\n")

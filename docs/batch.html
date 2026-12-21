@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Run a sheet of fires · WRF-Fire Manual</title>
+<meta name="description" content="Four commands. The first two cost nothing and can be repeated as often as you like; the third starts the runs; the fourth shows where every fire is.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
+</head>
+<body>
+<div class="topbar"><a href="index.html">WRF-Fire Manual</a><button type="button" onclick="document.querySelector('.side').classList.add('open')">Menu</button></div>
+<div class="layout">
+<nav class="side" aria-label="Site">
+<button type="button" class="close" onclick="this.parentNode.classList.remove('open')">Close</button>
+<a class="brand" href="index.html"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" rx="8" fill="#b4501f"/><path d="M15 5c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-5 3-7 0 3 1 4 2 4 0-3 0-6 1-9z" fill="#f6e2d5"/></svg><b>WRF-Fire Manual<span>WPS → WRF on UB CCR</span></b></a>
+<h4>Start here</h4><ol>
+<li><a href="index.html"><span class="n"></span><span>Overview</span></a></li>
+<li><a href="start.html"><span class="n">0</span><span>Set up (once)</span></a></li>
+<li><a href="batch.html" class="on"><span class="n">1</span><span>Run a sheet of fires</span></a></li>
+<li><a href="sheet.html"><span class="n">2</span><span>What the sheet needs</span></a></li>
+<li><a href="status.html"><span class="n">3</span><span>Follow it and fix what stops</span></a></li>
+<li><a href="settings.html"><span class="n">4</span><span>Settings</span></a></li>
+</ol>
+<h4>Help</h4><ol>
+<li><a href="skill.html"><span class="n">5</span><span>AI chat helper</span></a></li>
+</ol>
+<h4>How it works</h4><ol>
+<li><a href="how.html"><span class="n">6</span><span>What happens to each fire</span></a></li>
+<li><a href="gates.html"><span class="n">7</span><span>What each check tests</span></a></li>
+</ol>
+<h4>Advanced: research inputs</h4><ol>
+<li><a href="extend.html"><span class="n">8</span><span>Where each change goes</span></a></li>
+<li><a href="moisture.html"><span class="n">9</span><span>Fuel moisture</span></a></li>
+<li><a href="fuelmap.html"><span class="n">10</span><span>The fuel map</span></a></li>
+<li><a href="fuelprops.html"><span class="n">11</span><span>How a fuel type burns</span></a></li>
+<li><a href="ignitions.html"><span class="n">12</span><span>Ignitions and perimeters</span></a></li>
+<li><a href="terrain.html"><span class="n">13</span><span>Terrain and slope</span></a></li>
+<li><a href="coupling.html"><span class="n">14</span><span>Fire and atmosphere</span></a></li>
+</ol>
+<h4>WRF mechanics</h4><ol>
+<li><a href="env.html"><span class="n">15</span><span>Environment and data</span></a></li>
+<li><a href="domain.html"><span class="n">16</span><span>Domain design</span></a></li>
+<li><a href="geogrid.html"><span class="n">17</span><span>Static data (geogrid)</span></a></li>
+<li><a href="ungrib.html"><span class="n">18</span><span>Weather (ungrib)</span></a></li>
+<li><a href="metgrid.html"><span class="n">19</span><span>Merge (metgrid)</span></a></li>
+<li><a href="real.html"><span class="n">20</span><span>real.exe and namelist.input</span></a></li>
+<li><a href="fire.html"><span class="n">21</span><span>The fire model</span></a></li>
+<li><a href="run.html"><span class="n">22</span><span>Running it on Slurm</span></a></li>
+<li><a href="reference.html"><span class="n">23</span><span>Reference and failures</span></a></li>
+</ol>
+<button type="button" class="theme-btn" onclick="toggleTheme()">Light / dark</button>
+</nav>
+<main>
+<article class="page">
+<p class="kicker">Step 2</p>
+<h1>Run a sheet of fires</h1>
+<p class="lead">Four commands. The first two cost nothing and can be repeated as often as you like; the third starts the runs; the fourth shows where every fire is.</p>
+<nav class="toc"><b>On this page</b><ul><li><a href="#before-you-start">Before you start</a></li><li><a href="#1-plan">1. Plan</a></li><li><a href="#2-get-the-weather">2. Get the weather</a></li><li><a href="#3-submit">3. Submit</a></li><li><a href="#4-follow-it">4. Follow it</a></li><li><a href="#where-the-results-are">Where the results are</a></li><li><a href="#all-the-commands">All the commands</a></li></ul></nav>
+<h2 id="before-you-start">Before you start</h2>
+<ul>
+<li>You have done <a href="start.html">Set up</a> once.</li>
+<li>Your sheet is an Excel file (<code>.xlsx</code>) or a <code>.csv</code> with one fire per row and a header row. It needs at least a name, the ignition latitude and longitude, and the ignition time. <a href="sheet.html">What the sheet needs</a> lists every column.</li>
+<li>The sheet is on CCR. Copy it into your work folder, for example with CCR's OnDemand file browser:</li>
+</ul>
+<pre><code class="language-text">/projects/academic/negarkhodoe/wrf/people/&lt;your username&gt;/work/
+</code></pre>
+<p>No sheet yet? There is a small one with the four fires the lab has run before:</p>
+<pre><code class="language-text">/projects/academic/negarkhodoe/wrf/pipeline/current/examples/lab_fires.csv
+</code></pre>
+<h2 id="1-plan">1. Plan</h2>
+<pre><code class="language-bash">wrf-batch plan /projects/academic/negarkhodoe/wrf/people/$USER/work/fires.xlsx --name myfires
+</code></pre>
+<p><code>--name</code> is what you will call this batch from now on. Nothing is run. It prints a summary like this:</p>
+<pre><code class="language-text">Batch myfires: 75 fires in the sheet
+
+  ready     61   can be submitted
+  review     7   runnable, but someone should look first (submit them with --include-review)
+  blocked    7   cannot run as the sheet stands
+
+For the 68 runnable fires (upper estimates, before any test run):
+  simulated time     3,297 h in all; longest 75 h
+  compute            about 976,646 core-hours; largest single fire 65,263
+  output             about 9.7 TB of history files
+  weather            2,785 hourly files, about 1.11 TB; 2,785 of them not downloaded yet
+  fuel maps          LF2016: 41, LF2022: 2, LF2023: 16, LF2024: 9
+  cut short          28 fires run for 72 h after ignition instead of the sheet's longer window
+  older fuel map     26 fires use a fuel map older than the release just before them
+
+Blocked:
+  PARK_2024      row 58   fire area 1729 x 1729 cells (173 x 173 km) is over the limit of 811: give the fire's extent in the sheet, ...
+Review:
+  TICK_2019      row 70   ignition point is 233 m outside the mapped perimeter (lab rule: 200 m)
+</code></pre>
+<p>Read three things in it:</p>
+<ol>
+<li><strong>Blocked and review.</strong> Each line says which row and why. <a href="sheet.html#when-a-row-is-blocked-or-set-aside-for-review">What the sheet needs</a> says what to do about each reason. Fix the sheet and run <code>plan</code> again; it replaces the plan.</li>
+<li><strong>Compute.</strong> This is the most the batch should need, in core-hours. You will give a budget in step 3.</li>
+<li><strong>Output and weather.</strong> Check there is room for them.</li>
+</ol>
+<p>The same summary is saved as <code>PLAN.txt</code>, and the full plan, one line per fire, as <code>plan.csv</code> (it opens in Excel):</p>
+<pre><code class="language-text">/projects/academic/negarkhodoe/wrf/batches/myfires/PLAN.txt
+/projects/academic/negarkhodoe/wrf/batches/myfires/plan.csv
+</code></pre>
+<p>To simulate fewer hours per fire, which is the biggest lever on cost, plan with a different limit:</p>
+<pre><code class="language-bash">wrf-batch plan /projects/academic/negarkhodoe/wrf/people/$USER/work/fires.xlsx --name myfires --set max_sim_hours=24
+</code></pre>
+<p>All such knobs are on the <a href="settings.html">Settings</a> page.</p>
+<h2 id="2-get-the-weather">2. Get the weather</h2>
+<pre><code class="language-bash">wrf-batch weather myfires
+</code></pre>
+<p>It downloads the hourly weather files (NOAA's HRRR archive) for every runnable fire. Files already there are skipped, so it can be stopped and started again. For a few fires it takes minutes. For a large sheet it takes hours, so start it inside <code>tmux</code>, which keeps it going if your connection drops:</p>
+<pre><code class="language-bash">tmux new -s weather
+wrf-batch weather myfires
+</code></pre>
+<p>Leave it with <code>Ctrl-b</code> then <code>d</code>, and come back with <code>tmux attach -t weather</code>. To see how much is left without downloading:</p>
+<pre><code class="language-bash">wrf-batch weather myfires --check
+</code></pre>
+<p>A fire whose weather is not complete is not started; it waits and starts by itself once the files are there.</p>
+<h2 id="3-submit">3. Submit</h2>
+<p>Start with two or three fires, to see the whole chain work before spending on the rest:</p>
+<pre><code class="language-bash">wrf-batch submit myfires --budget 20000 --only CANYON_2025,LONG_2024
+</code></pre>
+<ul>
+<li><code>--budget</code> is the most core-hours this batch may use, in total. It is required. No simulation is submitted that would take the batch over it.</li>
+<li><code>--only</code> takes fire names as they appear in the plan, separated by commas.</li>
+</ul>
+<p>When those have finished, submit the rest, raising the budget to what you are willing to spend:</p>
+<pre><code class="language-bash">wrf-batch submit myfires --budget 400000
+</code></pre>
+<p>Fires marked <code>review</code> are left out unless you add <code>--include-review</code> or name them with <code>--only</code>. Fires marked <code>blocked</code> are never started.</p>
+<p>To see what a <code>submit</code> would do without starting anything, add <code>--dry-run</code>.</p>
+<p>After <code>submit</code> you can log out. Each fire moves through its steps by itself, at most 10 fires at a time, and the cluster emails you when a simulation ends or fails.</p>
+<h2 id="4-follow-it">4. Follow it</h2>
+<pre><code class="language-bash">wrf-batch status myfires
+</code></pre>
+<pre><code class="language-text">Batch myfires   2026-12-21 14:02   budget 4,410 of 20,000 core-hours committed or used
+  done: 1, running: 1
+
+FIRE          STAGE                       STATE    JOB       REACHED      DONE GATES                CORE-H  NOTE
+CANYON_2025   X simulation                running  26950112  08-08 06:15   41% A:P B:P C:P D:P E:-   2,204
+LONG_2024     X simulation                done     26950098  07-17 00:00  100% A:P B:P C:P D:P E:P   2,145  finished
+</code></pre>
+<p><a href="status.html">Follow it and fix what stops</a> explains every column and every note.</p>
+<h2 id="where-the-results-are">Where the results are</h2>
+<pre><code class="language-text">/projects/academic/negarkhodoe/wrf/batches/myfires/
+  PLAN.txt  plan.csv  STATUS.txt
+  fires/CANYON_2025/
+    run/wrfout_d02_*      the fire area (100 m, fire mesh 25 m), every 15 minutes
+    run/wrfout_d01_*      the wider weather (900 m), hourly
+    gates/GATES.txt       every check and its result
+    fire.yaml             the fire's facts as the model was given them
+    logs/                 what each job printed
+</code></pre>
+<h2 id="all-the-commands">All the commands</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>To</th>
+<th>Type</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>check a sheet and see the cost</td>
+<td><code>wrf-batch plan SHEET --name NAME</code></td>
+</tr>
+<tr>
+<td>download weather</td>
+<td><code>wrf-batch weather NAME</code></td>
+</tr>
+<tr>
+<td>start fires</td>
+<td><code>wrf-batch submit NAME --budget CORE_HOURS</code></td>
+</tr>
+<tr>
+<td>start only some</td>
+<td>add <code>--only FIRE1,FIRE2</code></td>
+</tr>
+<tr>
+<td>see every fire</td>
+<td><code>wrf-batch status NAME</code></td>
+</tr>
+<tr>
+<td>see all batches</td>
+<td><code>wrf-batch status</code></td>
+</tr>
+<tr>
+<td>start a stopped fire's step again</td>
+<td><code>wrf-batch retry NAME FIRE</code></td>
+</tr>
+<tr>
+<td>cancel one fire, or the whole batch</td>
+<td><code>wrf-batch stop NAME FIRE</code> or <code>wrf-batch stop NAME</code></td>
+</tr>
+<tr>
+<td>see the settings</td>
+<td><code>wrf-batch settings NAME</code></td>
+</tr>
+</tbody>
+</table></div>
+<nav class="pager"><a class="prev" href="start.html"><small>Previous</small>Set up (once)</a><a class="next" href="sheet.html"><small>Next</small>What the sheet needs</a></nav>
+<footer class="foot">Checked against the WRF 4.6.0 and WPS 4.6 source. Built from <code>src/batch.md</code>.</footer>
+</article>
+</main>
+</div>
+<script>
+function toggleTheme(){var d=document.documentElement;var cur=d.getAttribute('data-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');var nx=cur==='dark'?'light':'dark';d.setAttribute('data-theme',nx);try{localStorage.setItem('theme',nx);}catch(e){}}
+</script>
+</body>
+</html>

@@ -1,0 +1,1121 @@
+"""wrf-batch: run a whole sheet of fires as Slurm jobs, with every gate, and no step done by hand.
+
+  plan SHEET [--name N] [--conf FILE] [--set k=v]   read the sheet, check every fire, write the plan (nothing is run)
+  weather NAME [--only IDS]                         download the weather files the plan needs (login node)
+  submit NAME --budget CORE_HOURS [--only IDS] [--include-review] [--max-active N] [--dry-run]
+  status NAME                                       where every fire is
+  retry NAME ID                                     start a failed fire's current stage again
+  stop NAME [ID]                                    cancel the jobs of one fire, or of the whole batch
+
+Each fire moves through three stages, each a Slurm job followed by a small job that checks it and submits the next:
+  W  weather and map files (WPS, one core)     -> gates A and B
+  P  start files and a short test run (1 node) -> gates C and D, which also measures the speed
+  X  the simulation (whole nodes, resumed from restart files if it needs more than one job) -> gate E
+A fire stops at the first gate that fails; the others carry on."""
+import argparse
+import csv
+import datetime as _dt
+import fcntl
+import glob
+import json
+import math
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from .common import ROOT, RELEASE, ledger_append, read_record, write_record, get_namelist, set_namelist, split_assignments, sha256_file, now
+from . import sheet, hrrr
+from . import plan as planner
+
+HOME = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ACTIVE = {"PENDING", "RUNNING", "CONFIGURING", "COMPLETING", "REQUEUED", "SUSPENDED", "RESIZING"}
+STAGES = {"W": "weather and maps", "P": "start files and test run", "X": "simulation"}
+T = "%Y-%m-%d %H:%M"
+
+
+# ---------------------------------------------------------------- small helpers
+def say(*a):
+    print(*a, flush=True)
+
+
+def bdir(name):
+    return os.path.join(ROOT, "batches", name)
+
+
+def fdir(name, fid):
+    return os.path.join(bdir(name), "fires", fid)
+
+
+def load_plan(name):
+    p = os.path.join(bdir(name), "plan.json")
+    if not os.path.exists(p):
+        raise SystemExit(f"no batch called {name} (make it with: wrf-batch plan SHEET --name {name})")
+    d = json.load(open(p))
+    for e in d["fires"]:
+        for k in ("ignition", "start", "end"):
+            if e.get(k):
+                e[k] = _dt.datetime.fromisoformat(e[k])
+    return d["conf"], d["fires"]
+
+
+def save_plan(name, cfg, fires, meta):
+    os.makedirs(bdir(name), exist_ok=True)
+    out = []
+    for e in fires:
+        d = dict(e)
+        for k in ("ignition", "start", "end"):
+            if d.get(k):
+                d[k] = d[k].isoformat()
+        out.append(d)
+    with open(os.path.join(bdir(name), "plan.json"), "w") as f:
+        json.dump(dict(meta, conf=cfg, fires=out), f, indent=1)
+    with open(os.path.join(bdir(name), "plan.csv"), "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=planner.COLUMNS)
+        w.writeheader()
+        for e in fires:
+            w.writerow(planner.as_row(e))
+
+
+class Lock:
+    def __init__(self, path):
+        self.path = path
+
+    def __enter__(self):
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        self.f = open(self.path, "a+")
+        fcntl.flock(self.f, fcntl.LOCK_EX)
+        return self
+
+    def __exit__(self, *a):
+        fcntl.flock(self.f, fcntl.LOCK_UN)
+        self.f.close()
+
+
+def state(name, fid):
+    p = os.path.join(fdir(name, fid), "state.json")
+    return json.load(open(p)) if os.path.exists(p) else None
+
+
+def put_state(name, fid, st, event=None, **more):
+    st.update(more)
+    if event:
+        st.setdefault("history", []).append(dict(t=now(), event=event, **{k: v for k, v in more.items() if k in ("stage", "status", "detail", "job")}))
+    p = os.path.join(fdir(name, fid), "state.json")
+    with open(p + ".tmp", "w") as f:
+        json.dump(st, f, indent=1, default=str)
+    os.replace(p + ".tmp", p)
+    return st
+
+
+def log(event, **kw):
+    try:
+        ledger_append(dict(event=event, **{k: str(v) for k, v in kw.items()}))
+    except OSError as ex:
+        raise SystemExit(f"cannot write the ledger ({ex}); nothing was done")
+
+
+def person():
+    import getpass
+    p = os.path.join(ROOT, "people", getpass.getuser(), "profile.conf")
+    d = {}
+    if os.path.exists(p):
+        for line in open(p):
+            if "=" in line and not line.startswith("#"):
+                k, v = line.strip().split("=", 1)
+                d[k] = v
+    return d
+
+
+def run_cmd(cmd, **kw):
+    return subprocess.run(cmd, capture_output=True, text=True, **kw)
+
+
+def slurm_state(jobs):
+    """{job id: (STATE, elapsed seconds, cpus)} from squeue, then sacct."""
+    out = {}
+    jobs = [str(j) for j in jobs if j]
+    if not jobs:
+        return out
+    try:
+        for line in run_cmd(["squeue", "-h", "-j", ",".join(jobs), "-o", "%i|%T|%M|%C"], timeout=60).stdout.splitlines():
+            p = line.split("|")
+            if len(p) >= 2:
+                out[p[0]] = (p[1], None, None)
+        rest = [j for j in jobs if j not in out]
+        if rest:
+            for line in run_cmd(["sacct", "-n", "-P", "-X", "-j", ",".join(rest), "-o", "JobID,State,ElapsedRaw,AllocCPUS"], timeout=60).stdout.splitlines():
+                p = line.split("|")
+                if len(p) >= 4 and p[0] in rest:
+                    out[p[0]] = (p[1].split()[0] if p[1] else "UNKNOWN", int(p[2] or 0), int(p[3] or 0))
+    except Exception:
+        pass
+    return out
+
+
+def put(text, name, value, group):
+    try:
+        return set_namelist(text, name, value)
+    except KeyError:
+        text = split_assignments(text)
+        return re.sub(rf"(&{group}\b[^\n]*\n)", rf"\1 {name} = {value},\n", text, count=1, flags=re.I)
+
+
+# ---------------------------------------------------------------- namelists
+def keys_for(e):
+    m = re.search(r"/landfire(_ncar)?/(LF20\d\d)/(FBFM40|FBFM13)/?$", e["fuel_layer"])
+    if not m:
+        raise SystemExit(f"{e['id']}: fuel layer {e['fuel_layer']} is not under static/landfire/<LFyyyy>/<FBFM40|FBFM13>")
+    fk = ("ncar_" if m.group(1) else "") + m.group(2).lower() + ("_fbfm13" if m.group(3) == "FBFM13" else "")
+    return fk, os.path.basename(e["terrain_layer"].rstrip("/")).lower()
+
+
+def dims(e):
+    fx, fy = [int(v) for v in e["fire_cells"].split("x")]
+    ox, oy = [int(v) for v in e["outer_cells"].split("x")]
+    return ox, oy, fx, fy
+
+
+def parent_start(e, cfg):
+    ox, oy, fx, fy = dims(e)
+    r = int(cfg["fire_ratio"])
+    return (ox - (fx - 1) // r) // 2 + 1, (oy - (fy - 1) // r) // 2 + 1
+
+
+def namelist_wps(e, cfg, start, end, max_dom=2):
+    ox, oy, fx, fy = dims(e)
+    i, j = parent_start(e, cfg)
+    fk, tk = keys_for(e)
+    s, en, m = f"{start:%Y-%m-%d_%H:%M:%S}", f"{end:%Y-%m-%d_%H:%M:%S}", cfg["fire_mesh_ratio"]
+    return f"""&share
+ wrf_core = 'ARW', max_dom = {max_dom},
+ start_date = '{s}','{s}',
+ end_date   = '{en}','{s}',
+ interval_seconds = 3600, io_form_geogrid = 2,
+ subgrid_ratio_x = 0, {m}, subgrid_ratio_y = 0, {m},
+/
+&geogrid
+ parent_id = 1, 1,  parent_grid_ratio = 1, {cfg['fire_ratio']},
+ i_parent_start = 1, {i},  j_parent_start = 1, {j},
+ e_we = {ox}, {fx},  e_sn = {oy}, {fy},
+ geog_data_res = '{fk}+default', '{tk}+{fk}+default',
+ dx = {cfg['outer_dx_m']}, dy = {cfg['outer_dx_m']}, map_proj = 'lambert',
+ ref_lat = {e['center_lat']}, ref_lon = {e['center_lon']},
+ truelat1 = {e['center_lat']}, truelat2 = {e['center_lat']}, stand_lon = {e['center_lon']},
+ geog_data_path = '{ROOT}/static/WPS_GEOG/',
+ opt_geogrid_tbl_path = '{ROOT}/tables/fire/'
+/
+&ungrib
+ out_format = 'WPS', prefix = 'FILE',
+/
+&metgrid
+ fg_name = 'FILE', io_form_metgrid = 2,
+ opt_metgrid_tbl_path = '{ROOT}/tables/fire/'
+/
+"""
+
+
+def namelist_input(e, cfg, start=None, restart=False, run_minutes=None, history=True, restart_minutes=None):
+    """The fire's namelist.input from the base namelist. start: where this job begins (a restart time);
+    run_minutes: a short test run."""
+    base = cfg.get("base_namelist") or os.path.join(HOME, "templates", "namelist.input")
+    nl = open(planner.root_path(base)).read()
+    ox, oy, fx, fy = dims(e)
+    i, j = parent_start(e, cfg)
+    r = int(cfg["fire_ratio"])
+    fdx = cfg["outer_dx_m"] / r
+    t0, t1, ti = e["start"], e["end"], e["ignition"]
+    s = start or t0
+    two = lambda a, b: f"{a}, {b}"
+    try:
+        g = lambda n: float((get_namelist(nl, n) or ["0", "0"])[-1])
+        ign_len = max(1, int(g("fire_ignition_end_time1") - g("fire_ignition_start_time1")))
+    except ValueError:
+        ign_len = 60
+    if run_minutes:
+        rem = _dt.timedelta(minutes=run_minutes); stop = s + rem
+    else:
+        rem = t1 - s; stop = t1
+    sec = int(rem.total_seconds())
+    sets = [("time_control", "run_days", sec // 86400), ("time_control", "run_hours", sec % 86400 // 3600),
+            ("time_control", "run_minutes", sec % 3600 // 60), ("time_control", "run_seconds", sec % 60)]
+    for k, fmt in [("year", "%Y"), ("month", "%m"), ("day", "%d"), ("hour", "%H"), ("minute", "%M"), ("second", "%S")]:
+        sets += [("time_control", f"start_{k}", two(s.strftime(fmt), s.strftime(fmt))),
+                 ("time_control", f"end_{k}", two(stop.strftime(fmt), stop.strftime(fmt)))]
+    hist = int(cfg["history_minutes"])
+    sets += [("time_control", "interval_seconds", 3600),
+             ("time_control", "history_interval", two(60, hist) if history else two(99999, 99999)),
+             ("time_control", "restart", ".true." if restart else ".false."),
+             ("time_control", "restart_interval", int(restart_minutes or 99999)),
+             ("domains", "max_dom", 2), ("domains", "time_step", int(cfg["time_step_s"])),
+             ("domains", "e_we", two(ox, fx)), ("domains", "e_sn", two(oy, fy)),
+             ("domains", "dx", two(cfg["outer_dx_m"], f"{fdx:g}")), ("domains", "dy", two(cfg["outer_dx_m"], f"{fdx:g}")),
+             ("domains", "parent_grid_ratio", two(1, r)), ("domains", "parent_time_step_ratio", two(1, r)),
+             ("domains", "i_parent_start", two(1, i)), ("domains", "j_parent_start", two(1, j)),
+             ("domains", "sr_x", two(0, cfg["fire_mesh_ratio"])), ("domains", "sr_y", two(0, cfg["fire_mesh_ratio"])),
+             ("fire", "ifire", "0, 2"), ("fire", "fire_fuel_read", "-1, -1"), ("fire", "fire_num_ignitions", "0, 1"),
+             ("fire", "fire_ignition_start_lat1", two(0, e["ignition_lat"])), ("fire", "fire_ignition_end_lat1", two(0, e["ignition_lat"])),
+             ("fire", "fire_ignition_start_lon1", two(0, e["ignition_lon"])), ("fire", "fire_ignition_end_lon1", two(0, e["ignition_lon"])),
+             ("fire", "fire_ignition_start_time1", two(0, int((ti - t0).total_seconds()))),
+             ("fire", "fire_ignition_end_time1", two(0, int((ti - t0).total_seconds()) + ign_len))]
+    for grp, k, val in sets:
+        nl = put(nl, k, str(val), grp)
+    return nl
+
+
+# ---------------------------------------------------------------- plan
+def cmd_plan(a):
+    rows, found, unknown = sheet.read(a.sheet)
+    name = a.name or re.sub(r"[^A-Za-z0-9_]+", "_", os.path.splitext(os.path.basename(a.sheet))[0]).strip("_")
+    # lab-wide settings, then this batch's own from an earlier plan (so they stick), then --conf and --set
+    cfg = planner.load_conf(os.path.join(ROOT, "batch.conf"), os.path.join(bdir(name), "batch.conf"), a.conf)
+    for kv in a.set or []:
+        k, v = kv.split("=", 1)
+        if k not in planner.DEFAULTS:
+            raise SystemExit(f"unknown setting {k}")
+        d = planner.DEFAULTS[k]
+        cfg[k] = int(float(v)) if isinstance(d, int) else (float(v) if isinstance(d, float) else v)
+    for k, dflt in (("base_namelist", "namelist.input"), ("namelist_fire", "namelist.fire.sb40")):
+        v = str(cfg[k]).strip()
+        f = planner.root_path(v) if v else os.path.join(HOME, "templates", dflt)
+        if v.lower() != "none" and not os.path.isfile(f):
+            raise SystemExit(f"setting {k}: no such file {f}")
+    fires = planner.build(rows, cfg)
+    old = {}
+    if os.path.exists(os.path.join(bdir(name), "plan.json")):
+        _, prev = load_plan(name)
+        old = {e["id"]: e for e in prev if state(name, e["id"])}
+    wdir = planner.root_path(cfg["weather_dir"])
+    _, listed = planner.releases_available(cfg)
+    for k, e in enumerate(fires):
+        if e["id"] in old:
+            fires[k] = old[e["id"]]; fires[k].setdefault("notes", [])
+            if "already started: plan kept as it was" not in fires[k]["notes"]:
+                fires[k]["notes"].append("already started: plan kept as it was")
+            continue
+        if e["status"] == "blocked":
+            continue
+        cov = planner.coverage(e)
+        e["coverage"] = cov
+        t = cov.get("terrain_layer")
+        if isinstance(t, float) and t < 100:
+            e["blocked"].append(f"the terrain map covers only {t:.0f}% of the fire area (the area crosses the map's edge)")
+        f = cov.get("fuel_layer")
+        if isinstance(f, float) and f < 80:
+            e["review"].append(f"the fuel map covers only {f:.0f}% of the fire area")
+        elif isinstance(f, float) and f < 99.5:
+            e["notes"].append(f"the fuel map has no data under {100 - f:.0f}% of the fire area (ocean or outside the map): no fuel there")
+        e["weather_missing"] = len(hrrr.missing(wdir, e["start"], e["end"]))
+        e["status"] = "blocked" if e["blocked"] else ("review" if e["review"] else "ready")
+    meta = dict(name=name, sheet=os.path.abspath(a.sheet), sheet_sha256=sha256_file(a.sheet), planned=now(), release=RELEASE,
+                columns_used=found, columns_ignored=unknown)
+    os.makedirs(bdir(name), exist_ok=True)
+    log("batch_plan", batch=name, sheet=a.sheet, sha256=meta["sheet_sha256"][:16], fires=len(fires))
+    shutil.copy2(a.sheet, os.path.join(bdir(name), "sheet" + os.path.splitext(a.sheet)[1]))
+    save_plan(name, cfg, fires, meta)
+    with open(os.path.join(bdir(name), "batch.conf"), "w") as f:
+        f.write(f"# Settings this plan was made with ({now()}). To change one: wrf-batch plan SHEET --name {name} --set key=value\n"
+                f"# What each one means: wrf-batch settings {name}\n")
+        for k in planner.DEFAULTS:
+            f.write(f"{k} = {cfg[k]}\n")
+    txt = summary(name, cfg, fires, found, unknown, listed)
+    open(os.path.join(bdir(name), "PLAN.txt"), "w").write(txt)
+    say(txt)
+
+
+def summary(name, cfg, fires, found, unknown, listed=True):
+    L = [f"Batch {name}: {len(fires)} fires in the sheet", ""]
+    by = {s: [e for e in fires if e["status"] == s] for s in ("ready", "review", "blocked")}
+    L.append(f"  ready    {len(by['ready']):3d}   can be submitted")
+    L.append(f"  review   {len(by['review']):3d}   runnable, but someone should look first (submit them with --include-review)")
+    L.append(f"  blocked  {len(by['blocked']):3d}   cannot run as the sheet stands")
+    ok = by["ready"] + by["review"]
+    if ok:
+        hrs = set()
+        for e in ok:
+            hrs.update(hrrr.hours(e["start"], e["end"]))
+        wdir, miss = planner.root_path(cfg["weather_dir"]), set()
+        for e in ok:
+            miss.update(hrrr.missing(wdir, e["start"], e["end"]))
+        miss = len(miss)
+        L += ["", f"For the {len(ok)} runnable fires (upper estimates, before any test run):",
+              f"  simulated time     {sum(e['run_h'] for e in ok):,.0f} h in all; longest {max(e['run_h'] for e in ok):.0f} h",
+              f"  compute            about {sum(e['est_core_h'] for e in ok):,.0f} core-hours; largest single fire {max(e['est_core_h'] for e in ok):,.0f}",
+              f"  nodes per fire     " + ", ".join(f"{n} node{'s' if n > 1 else ''}: {c} fires" for n, c in sorted({n: sum(1 for e in ok if e['nodes'] == n) for n in {e['nodes'] for e in ok}}.items())),
+              f"  output             about {sum(e['est_output_gb'] for e in ok) / 1000:,.1f} TB of history files",
+              f"  weather            {len(hrs):,} hourly files, about {len(hrs) * 0.4 / 1000:,.2f} TB; {miss:,} of them not downloaded yet",
+              f"  fuel maps          " + ", ".join(f"{k}: {v}" for k, v in sorted(_count(e.get('fuel') for e in ok).items())),
+              f"  weather versions   " + ", ".join(f"{k}: {v}" for k, v in sorted(_count(e.get('hrrr') for e in ok).items()))]
+        cut = [e for e in ok if any("window cut" in n for n in e["notes"])]
+        stale = [e for e in ok if any("fuel map LF" in n for n in e["notes"])]
+        est = [e for e in ok if e.get("extent", "").startswith("estimated")]
+        if cut:
+            L.append(f"  cut short          {len(cut)} fires run for {cfg['max_sim_hours']} h after ignition instead of the sheet's longer window")
+        if stale:
+            L.append(f"  older fuel map     {len(stale)} fires use a fuel map older than the release just before them")
+        if est:
+            L.append(f"  area by estimate   {len(est)} fires have their simulated area sized from acres (no extent in the sheet)")
+        if not listed:
+            L.append("  (the fuel maps could not be listed here; the releases in the settings were assumed)")
+    for s in ("blocked", "review"):
+        if by[s]:
+            L += ["", f"{s.capitalize()}:"]
+            for e in by[s]:
+                L.append(f"  {e['id']:<26} row {e['row']:<4} " + " | ".join(e["blocked"] + e["review"]))
+    L += ["", f"Columns used: " + ", ".join(f"{v}" for v in found.values()),
+          f"Full plan, one line per fire: {os.path.join(bdir(name), 'plan.csv')}"]
+    return "\n".join(L) + "\n"
+
+
+def _count(it):
+    d = {}
+    for x in it:
+        d[x] = d.get(x, 0) + 1
+    return d
+
+
+# ---------------------------------------------------------------- weather
+def cmd_weather(a):
+    cfg, fires = load_plan(a.name)
+    only = set(a.only.split(",")) if a.only else None
+    wdir = planner.root_path(cfg["weather_dir"])
+    need = set()
+    for e in fires:
+        if e["status"] == "blocked" or (only and e["id"] not in only):
+            continue
+        need.update(hrrr.missing(wdir, e["start"], e["end"]))
+    need = sorted(need)
+    say(f"{len(need)} hourly weather files to download into {wdir} (about {len(need) * 0.4:.0f} GB)")
+    if a.check or not need:
+        return
+    log("batch_weather", batch=a.name, files=len(need))
+    bad = []
+    for k, t in enumerate(need, 1):
+        say(f"  [{k}/{len(need)}] {t:%Y-%m-%d %H}:00 UTC")
+        if hrrr.fetch(wdir, t, log=say)[0] is None:
+            bad.append(t); say("     not available")
+    say(f"done: {len(need) - len(bad)} downloaded, {len(bad)} not available")
+    if bad:
+        say("not available: " + ", ".join(f"{t:%Y-%m-%d %H}" for t in bad[:40]) + (" ..." if len(bad) > 40 else ""))
+        say("run the same command again later; fires that still miss weather are not started")
+        raise SystemExit(2)
+
+
+# ---------------------------------------------------------------- Slurm jobs
+def sbatch(script, after=None):
+    cmd = ["sbatch", "--parsable"]
+    if after:
+        cmd += [f"--dependency=afterany:{after}", "--kill-on-invalid-dep=yes"]
+    r = run_cmd(cmd + [script])
+    jid = r.stdout.strip().split(";")[0]
+    if r.returncode or not jid.isdigit():
+        raise RuntimeError(f"sbatch failed for {script}: {r.stderr.strip() or r.stdout.strip()}")
+    return jid
+
+
+def header(cfg, job, out, nodes=1, ntasks=1, hours=1.0, exclusive=False, mem=None, constraint=False, mail=None):
+    h, m = int(hours), int(round((hours - int(hours)) * 60))
+    L = ["#!/bin/bash", f"#SBATCH -J {job}", f"#SBATCH -p {cfg['partition']}", f"#SBATCH --qos={cfg['qos']}",
+         f"#SBATCH -N {nodes}", f"#SBATCH -n {ntasks}", f"#SBATCH -t {h}:{m:02d}:00", f"#SBATCH -o {out}"]
+    if cfg.get("account"):
+        L.append(f"#SBATCH --account={cfg['account']}")
+    if exclusive:
+        L += ["#SBATCH --exclusive", "#SBATCH --mem=0"]
+    elif mem:
+        L.append(f"#SBATCH --mem={mem}")
+    if constraint and cfg.get("constraint"):
+        L.append(f"#SBATCH --constraint={cfg['constraint']}")
+    p = person()
+    if mail and p.get("EMAIL") and p.get("MAIL_TYPE", "END,FAIL") != "NONE":
+        L += [f"#SBATCH --mail-user={p['EMAIL']}", f"#SBATCH --mail-type={p.get('MAIL_TYPE') or mail}"]
+    L += [f"export WRF_ROOT={ROOT}"] + ([f"export WG_WRF_RUN={os.environ['WG_WRF_RUN']}"] if os.environ.get("WG_WRF_RUN") else [])
+    L += [f"source {HOME}/lib/wrfgate.sh", "wg_modules || exit 3", "export OMP_NUM_THREADS=1 UCX_LOG_LEVEL=error"]
+    return "\n".join(L) + "\n"
+
+
+def submit_stage(name, e, cfg, st, stage, body, **hdr):
+    """Write and submit the stage's job and the small job that follows it; record both."""
+    d = fdir(name, e["id"])
+    os.makedirs(os.path.join(d, "logs"), exist_ok=True)
+    tag = f"{stage}{st.get('segment', '') if stage == 'X' else ''}_{_dt.datetime.now():%m%d%H%M%S}"
+    script = os.path.join(d, "logs", f"{tag}.sbatch")
+    open(script, "w").write(header(cfg, f"w{stage}_{e['id']}"[:60], os.path.join(d, "logs", f"{tag}_%j.out"), **hdr) + body + "\n")
+    jid = sbatch(script)
+    fol = os.path.join(d, "logs", f"{tag}_next.sbatch")
+    open(fol, "w").write(header(cfg, f"wn_{e['id']}"[:60], os.path.join(d, "logs", f"{tag}_next_%j.out"), hours=1.0, mem="16G") +
+                         f"python3 -m wrfgate.batch advance {name} {e['id']} --job {jid}\n")
+    try:
+        fid = sbatch(fol, after=jid)
+    except RuntimeError:
+        run_cmd(["scancel", jid])
+        raise
+    put_state(name, e["id"], st, event="submitted", stage=stage, status="queued", job=jid, follower=fid, detail="")
+    log("batch_job", batch=name, fire=e["id"], stage=stage, job=jid, follower=fid, nodes=hdr.get("nodes", 1), ntasks=hdr.get("ntasks", 1), hours=hdr.get("hours", 1))
+    return jid
+
+
+def budget(name):
+    p = os.path.join(bdir(name), "budget.json")
+    return json.load(open(p)) if os.path.exists(p) else {"limit": 0, "fires": {}}
+
+
+def save_budget(name, b):
+    p = os.path.join(bdir(name), "budget.json")
+    with open(p + ".tmp", "w") as f:
+        json.dump(b, f, indent=1)
+    os.replace(p + ".tmp", p)
+
+
+def spent(b):
+    return sum(sum(v.values()) for v in b["fires"].values())
+
+
+def charge(name, fid, key, core_h):
+    """Record core-hours for one job of a fire (a commitment when submitted, the real figure when it has ended)."""
+    with Lock(os.path.join(bdir(name), ".budget.lock")):
+        b = budget(name)
+        b["fires"].setdefault(fid, {})[key] = round(float(core_h), 1)
+        save_budget(name, b)
+        return b
+
+
+def overhead(cfg):
+    return 12 + int(cfg["cores_per_node"]) * 2.0
+
+
+# ---------------------------------------------------------------- stages
+def start_fire(name, e, cfg):
+    d = fdir(name, e["id"])
+    for s in ("wps", "inputs", "gates", "logs"):
+        os.makedirs(os.path.join(d, s), exist_ok=True)
+    rec = {"fire": e["id"], "name": e["name"], "start": f"{e['start']:%Y-%m-%d %H:%M:%S}", "end": f"{e['end']:%Y-%m-%d %H:%M:%S}",
+           "ignition_time": f"{e['ignition']:%Y-%m-%d %H:%M:%S}", "ignition_lat": e["ignition_lat"], "ignition_lon": e["ignition_lon"],
+           "fuel_layer": e["fuel_layer"], "terrain_layer": e["terrain_layer"], "batch": name, "sheet_row": e["row"], "created": now()}
+    p = person()
+    rec["created_by"] = f"{p.get('NAME', '?')} <{p.get('EMAIL', '?')}>"
+    rp = os.path.join(d, "fire.yaml")
+    if not os.path.exists(rp):
+        write_record(rp, rec, "Fire record, written by wrf-batch from the sheet. Times are UTC. Do not edit.")
+        os.chmod(rp, 0o444)
+    open(os.path.join(d, "wps", "namelist.wps"), "w").write(namelist_wps(e, cfg, e["start"], e["start"]))
+    st = {"id": e["id"], "segment": 0, "attempts": {}, "history": []}
+    put_state(name, e["id"], st, event="started", stage="W", status="new")
+    charge(name, e["id"], "W", 12)
+    return submit_w(name, e, cfg, st)
+
+
+def submit_w(name, e, cfg, st):
+    hours = min(24.0, 2.0 + 0.2 * e["weather_hours"])
+    body = f"cd {fdir(name, e['id'])}/wps\npython3 -m wrfgate.batch job-wps {name} {e['id']}"
+    return submit_stage(name, e, cfg, st, "W", body, hours=hours, mem="64G")
+
+
+def submit_p(name, e, cfg, st):
+    cores = int(cfg["cores_per_node"])
+    ranks = min(int(e["rank_cap"]), cores)
+    charge(name, e["id"], "P", cores * 2.0)
+    body = f"python3 -m wrfgate.batch job-prep {name} {e['id']} --ranks {ranks}"
+    return submit_stage(name, e, cfg, st, "P", body, nodes=1, ntasks=ranks, hours=2.0, exclusive=True, constraint=True)
+
+
+def latest_restart(run_dir):
+    """Newest time for which both domains have a restart file, or None."""
+    for p in sorted(glob.glob(os.path.join(run_dir, "wrfrst_d01_*")), reverse=True):
+        s = os.path.basename(p)[len("wrfrst_d01_"):]
+        if os.path.exists(os.path.join(run_dir, "wrfrst_d02_" + s)):
+            return _dt.datetime.strptime(s, "%Y-%m-%d_%H:%M:%S")
+    return None
+
+
+def submit_x(name, e, cfg, st):
+    """Size the next simulation job from the measured speed, check the budget, submit it."""
+    d = fdir(name, e["id"])
+    run = os.path.join(d, "run")
+    os.makedirs(run, exist_ok=True)
+    gd = json.load(open(os.path.join(d, "gates", "gate_D.json")))["facts"]
+    ga = json.load(open(os.path.join(d, "gates", "gate_A.json")))["facts"]
+    seg = st.get("segment", 0) + 1
+    begin = latest_restart(run) or e["start"]        # a later job, or a retry, resumes from the newest saved state
+    steps = (e["end"] - begin).total_seconds() / cfg["time_step_s"]
+    cap = min(int(e["rank_cap"]), int(ga.get("rank_cap", e["rank_cap"])))
+    s = planner.size_run(e["updates"], cap, steps, cfg, sps_meas=gd.get("seconds_per_step_d01"), ranks_meas=st.get("smoke_ranks"),
+                         max_nodes=e["nodes"] if seg == 1 else st["sizing"]["nodes"])
+    if seg > 1:                                    # keep the node count of the first job; only the time changes
+        s["nodes"], s["ranks"] = st["sizing"]["nodes"], st["sizing"]["ranks"]
+    hours = float(min(cfg["wall_limit_h"], max(2, math.ceil(s["wall_h"]))))
+    cost = s["nodes"] * int(cfg["cores_per_node"]) * hours
+    with Lock(os.path.join(bdir(name), ".budget.lock")):
+        b = budget(name)
+        other = spent(b) - sum(b["fires"].get(e["id"], {}).values())
+        mine = sum(v for k, v in b["fires"].get(e["id"], {}).items())
+        if other + mine + cost > b["limit"]:
+            put_state(name, e["id"], st, event="held", stage="X", status="held",
+                      detail=f"the next job needs {cost:,.0f} core-hours; the batch has {b['limit'] - other - mine:,.0f} left of {b['limit']:,.0f}. "
+                             f"Raise it with: wrf-batch submit {name} --budget N, then wrf-batch retry {name} {e['id']}")
+            return None
+        b["fires"].setdefault(e["id"], {})[f"X{seg}"] = round(cost, 1)
+        save_budget(name, b)
+    for f in glob.glob(os.path.join(d, "prep", "wrfinput_d0*")) + [os.path.join(d, "prep", "wrfbdy_d01")]:
+        _link(f, os.path.join(run, os.path.basename(f)))
+    for f in glob.glob(os.path.join(d, "prep", "*")):
+        b_ = os.path.basename(f)
+        if os.path.islink(f) and not b_.startswith(("met_em", "wrfinput", "wrfbdy")):
+            _link(os.path.realpath(f), os.path.join(run, b_))
+    prev = glob.glob(os.path.join(run, "rsl.*"))
+    if prev:                                         # logs of the job before this one are kept, out of the way
+        old = os.path.join(run, f"logs_before_{_dt.datetime.now():%Y%m%d_%H%M%S}")
+        os.makedirs(old, exist_ok=True)
+        for f in prev + [os.path.join(run, "namelist.input")]:
+            if os.path.exists(f):
+                os.replace(f, os.path.join(old, os.path.basename(f)))
+    rmin = int(cfg["restart_minutes"]) if int(cfg["max_segments"]) > 1 else None
+    open(os.path.join(run, "namelist.input"), "w").write(namelist_input(e, cfg, start=begin, restart=begin != e["start"], restart_minutes=rmin))
+    _fire_table(cfg, run)
+    st["sizing"] = dict(nodes=s["nodes"], ranks=s["ranks"], hours=hours, est_wall_h=round(s["wall_h"], 1), est_sps=round(s["sps"], 3),
+                        from_step=str(begin), core_hours=cost)
+    st["segment"] = seg
+    st["segment_start"] = str(begin)
+    body = f"python3 -m wrfgate.batch job-run {name} {e['id']} --ranks {s['ranks']}"
+    return submit_stage(name, e, cfg, st, "X", body, nodes=s["nodes"], ntasks=s["ranks"], hours=hours, exclusive=True, constraint=True, mail="END,FAIL")
+
+
+def _fire_table(cfg, folder):
+    v = str(cfg.get("namelist_fire") or "").strip()
+    if v.lower() == "none":
+        return
+    src = planner.root_path(v) if v else os.path.join(HOME, "templates", "namelist.fire.sb40")
+    dst = os.path.join(folder, "namelist.fire")
+    if os.path.lexists(dst):
+        os.remove(dst)
+    shutil.copyfile(src, dst)
+
+
+def _link(src, dst):
+    if os.path.lexists(dst):
+        os.remove(dst)
+    os.symlink(src, dst)
+
+
+def tables_dir():
+    if os.environ.get("WG_WRF_RUN"):
+        return os.environ["WG_WRF_RUN"]
+    for p in glob.glob(os.path.join(os.environ.get("EBROOTWRF", "/nonexistent"), "**", "RRTMG_LW_DATA"), recursive=True):
+        return os.path.dirname(p)
+    return None
+
+
+def srun(args, cwd, ranks=1, mpi=False):
+    cmd = ["srun"] + (["--mpi=pmi2", "--cpu-bind=cores"] if mpi else []) + ["-n", str(ranks)] + args
+    say("  $ " + " ".join(cmd))
+    return subprocess.run(cmd, cwd=cwd, stdin=subprocess.DEVNULL).returncode
+
+
+def _exe(folder, name):
+    """./name when the WRF run folder linked it in, else the one on PATH, else the one under the WRF module."""
+    if os.path.exists(os.path.join(folder, name)):
+        return "./" + name
+    if shutil.which(name):
+        return shutil.which(name)
+    for p in glob.glob(os.path.join(os.environ.get("EBROOTWRF", "/nonexistent"), "**", name), recursive=True):
+        return p
+    return name
+
+
+def _log_ok(path, text):
+    return os.path.exists(path) and text in open(path, errors="replace").read()
+
+
+# ---- inside the W job
+def job_wps(a):
+    from . import gate_a, gate_b
+    cfg, fires = load_plan(a.name)
+    e = next(x for x in fires if x["id"] == a.id)
+    d = fdir(a.name, a.id)
+    wps, inp, gates = os.path.join(d, "wps"), os.path.join(d, "inputs"), os.path.join(d, "gates")
+    wdir = planner.root_path(cfg["weather_dir"])
+    times = list(hrrr.hours(e["start"], e["end"]))
+    files = {t: hrrr.find(wdir, t)[0] for t in times}
+    miss = [t for t, p in files.items() if p is None]
+    if miss:
+        _fail_note(d, f"weather files missing for {len(miss)} hours (first {miss[0]:%Y-%m-%d %H}:00); run: wrf-batch weather {a.name}")
+        return 4
+    if not _log_ok(os.path.join(wps, "geogrid.log"), "Successful completion"):
+        srun(["geogrid.exe"], wps)
+        if not _log_ok(os.path.join(wps, "geogrid.log"), "Successful completion"):
+            _fail_note(d, "geogrid did not finish; see wps/geogrid.log"); return 5
+    tmp_root = os.environ.get("SLURMTMPDIR") or os.environ.get("TMPDIR") or wps
+    tmp = os.path.join(tmp_root, f"wrfbatch_{a.id}_{os.getpid()}")
+    chunk = 6
+    for c0 in range(0, len(times), chunk):
+        part = times[c0:c0 + chunk]
+        if all(os.path.exists(os.path.join(inp, f"met_em.d01.{t:%Y-%m-%d_%H:%M:%S}.nc")) for t in part) and \
+           (c0 > 0 or os.path.exists(os.path.join(inp, f"met_em.d02.{times[0]:%Y-%m-%d_%H:%M:%S}.nc"))):
+            continue
+        shutil.rmtree(tmp, ignore_errors=True)
+        os.makedirs(tmp)
+        first = c0 == 0
+        open(os.path.join(tmp, "namelist.wps"), "w").write(namelist_wps(e, cfg, part[0], part[-1], max_dom=2 if first else 1))
+        for g in glob.glob(os.path.join(wps, "geo_em.d0*.nc")):
+            _link(g, os.path.join(tmp, os.path.basename(g)))
+        _link(os.path.join(ROOT, "tables", "fire", "Vtable.HRRR.prs"), os.path.join(tmp, "Vtable"))
+        for k, t in enumerate(part):
+            _link(files[t], os.path.join(tmp, "GRIBFILE." + chr(65 + k // 676) + chr(65 + k // 26 % 26) + chr(65 + k % 26)))
+        say(f"== weather {part[0]:%Y-%m-%d %H}:00 to {part[-1]:%Y-%m-%d %H}:00")
+        srun(["ungrib.exe"], tmp)
+        if not _log_ok(os.path.join(tmp, "ungrib.log"), "Successful completion"):
+            shutil.copy2(os.path.join(tmp, "ungrib.log"), os.path.join(wps, "ungrib.log")) if os.path.exists(os.path.join(tmp, "ungrib.log")) else None
+            _fail_note(d, f"ungrib failed for {part[0]:%Y-%m-%d %H}:00; see wps/ungrib.log"); return 6
+        srun(["metgrid.exe"], tmp)
+        if not _log_ok(os.path.join(tmp, "metgrid.log"), "Successful completion"):
+            shutil.copy2(os.path.join(tmp, "metgrid.log"), os.path.join(wps, "metgrid.log")) if os.path.exists(os.path.join(tmp, "metgrid.log")) else None
+            _fail_note(d, f"metgrid failed for {part[0]:%Y-%m-%d %H}:00; see wps/metgrid.log"); return 7
+        for m in glob.glob(os.path.join(tmp, "met_em.d0*.nc")):
+            shutil.move(m, os.path.join(inp, os.path.basename(m)))
+        for lg in ("ungrib.log", "metgrid.log"):
+            shutil.copy2(os.path.join(tmp, lg), os.path.join(wps, lg))
+    shutil.rmtree(tmp, ignore_errors=True)
+    with open(os.path.join(inp, "MANIFEST.txt"), "w") as f:
+        f.write(f"fire: {a.id}\nbatch: {a.name}\nmade: {now()}\nrelease: {RELEASE}\nfiles:\n")
+        for m in sorted(glob.glob(os.path.join(inp, "met_em.d0*.nc"))):
+            f.write(f"  {sha256_file(m)}  {os.path.getsize(m)}  {os.path.basename(m)}\n")
+    rec = os.path.join(d, "fire.yaml")
+    for g in ("gate_A.json", "gate_B.json"):
+        if os.path.exists(os.path.join(gates, g)):
+            os.replace(os.path.join(gates, g), os.path.join(gates, g + f".before_{_dt.datetime.now():%Y%m%d_%H%M%S}"))
+    say("== gate A"); ra = gate_a.run(inp, rec, gates)
+    say("== gate B"); rb = gate_b.run(inp, e["fuel_layer"], scan_dir=planner.root_path(cfg["fuel_root"]), dem=e["terrain_layer"], record=rec, out=gates)
+    for m in glob.glob(os.path.join(inp, "*")):
+        os.chmod(m, 0o444)
+    return 8 if "FAIL" in (ra, rb) else 0
+
+
+def _fail_note(d, text):
+    say("FAILED: " + text)
+    open(os.path.join(d, "logs", "last_failure.txt"), "w").write(text + "\n")
+
+
+# ---- inside the P job
+def job_prep(a):
+    from . import gate_c, gate_d
+    cfg, fires = load_plan(a.name)
+    e = next(x for x in fires if x["id"] == a.id)
+    d = fdir(a.name, a.id)
+    prep, smoke, inp, gates, rec = [os.path.join(d, x) for x in ("prep", "smoke", "inputs", "gates", "fire.yaml")]
+    tb = tables_dir()
+    if not tb:
+        _fail_note(d, "WRF's run tables were not found (EBROOTWRF is not set by the modules); set WG_WRF_RUN"); return 3
+    for x in (prep, smoke):
+        os.makedirs(x, exist_ok=True)
+    for f in glob.glob(os.path.join(inp, "met_em.d0*.nc")):
+        _link(f, os.path.join(prep, os.path.basename(f)))
+    for x in (prep, smoke):
+        for f in glob.glob(os.path.join(tb, "*")):
+            b = os.path.basename(f)
+            if not b.startswith("namelist") and not os.path.lexists(os.path.join(x, b)):
+                os.symlink(f, os.path.join(x, b))
+    _fire_table(cfg, prep); _fire_table(cfg, smoke)
+    open(os.path.join(prep, "namelist.input"), "w").write(namelist_input(e, cfg))
+    for f in glob.glob(os.path.join(prep, "rsl.*")):
+        os.remove(f)
+    srun([_exe(prep, "real.exe")], prep, a.ranks, mpi=True)
+    say("== gate C")
+    if gate_c.run(prep, inp, rec, gates) == "FAIL":
+        return 8
+    for f in glob.glob(os.path.join(prep, "wrfinput_d0*")) + [os.path.join(prep, "wrfbdy_d01")]:
+        _link(f, os.path.join(smoke, os.path.basename(f)))
+    open(os.path.join(smoke, "namelist.input"), "w").write(namelist_input(e, cfg, run_minutes=int(cfg["smoke_minutes"]), history=False))
+    for f in glob.glob(os.path.join(smoke, "rsl.*")):
+        os.remove(f)
+    srun([_exe(smoke, "wrf.exe")], smoke, a.ranks, mpi=True)
+    say("== gate D")
+    rd = gate_d.run(smoke, gates)
+    if rd != "FAIL" and not int(cfg["keep_test_output"]):
+        for f in glob.glob(os.path.join(smoke, "wrfout_d0*")) + glob.glob(os.path.join(smoke, "wrfrst_d0*")):
+            os.remove(f)
+    return 8 if rd == "FAIL" else 0
+
+
+# ---- inside the X job
+def job_run(a):
+    cfg, fires = load_plan(a.name)
+    run = os.path.join(fdir(a.name, a.id), "run")
+    keep = int(cfg["keep_restarts"])
+    stop = threading.Event()
+
+    def prune():
+        while not stop.wait(600):
+            _prune(run, keep)
+    if keep > 0:
+        threading.Thread(target=prune, daemon=True).start()
+    log("batch_run_start", batch=a.name, fire=a.id, ranks=a.ranks)
+    rc = srun([_exe(run, "wrf.exe")], run, a.ranks, mpi=True)
+    stop.set()
+    if keep > 0:
+        _prune(run, keep)
+    log("batch_run_end", batch=a.name, fire=a.id, rc=rc)
+    return 0 if rc == 0 else 1
+
+
+def _prune(run, keep):
+    """Keep the newest `keep` complete restart times; older checkpoint files are removed (they are only for resuming)."""
+    stamps = sorted({os.path.basename(p)[len("wrfrst_d01_"):] for p in glob.glob(os.path.join(run, "wrfrst_d01_*"))
+                     if os.path.exists(os.path.join(run, "wrfrst_d02_" + os.path.basename(p)[len("wrfrst_d01_"):]))})
+    for s in stamps[:-keep]:
+        for p in glob.glob(os.path.join(run, f"wrfrst_d0?_{s}")):
+            try:
+                os.remove(p)
+            except OSError:
+                pass
+
+
+# ---------------------------------------------------------------- advance (the small job after each stage)
+def gate_status(d, g):
+    p = os.path.join(d, "gates", f"gate_{g}.json")
+    if not os.path.exists(p):
+        return None, []
+    j = json.load(open(p))
+    return j["status"], [f"{c['id']}: {c['text']}" for c in j["checks"] if c["status"] == "FAIL"]
+
+
+def cmd_advance(a):
+    advance(a.name, a.id, a.job)
+    write_status(a.name)
+    pump(a.name)
+
+
+def advance(name, fid, job=None):
+    """Look at how the fire's last job ended and either fail the fire with a reason or submit its next job."""
+    import types
+    a = types.SimpleNamespace(name=name, id=fid, job=job)
+    cfg, fires = load_plan(a.name)
+    e = next((x for x in fires if x["id"] == a.id), None)
+    d = fdir(a.name, a.id)
+    with Lock(os.path.join(d, ".lock")):
+        st = state(a.name, a.id)
+        if not st or (a.job and str(st.get("job")) != str(a.job)) or st.get("status") in ("done", "failed", "stopped", "held"):
+            say("nothing to do"); return
+        stage = st["stage"]
+        js = slurm_state([st.get("job")]).get(str(st.get("job")), ("UNKNOWN", None, None))
+        if js[1] and js[2]:
+            charge(a.name, a.id, "X%d" % st["segment"] if stage == "X" else stage, js[1] * js[2] / 3600)
+        fail = lambda why: (put_state(a.name, a.id, st, event="failed", status="failed", detail=why),
+                            log("batch_fire_failed", batch=a.name, fire=a.id, stage=stage, why=why[:300]))
+        note = os.path.join(d, "logs", "last_failure.txt")
+        try:
+            if stage == "W":
+                sa, fa = gate_status(d, "A"); sb, fb = gate_status(d, "B")
+                if sa is None or sb is None:
+                    fail(open(note).read().strip() if os.path.exists(note) else f"the job ended ({js[0]}) before the checks ran; see logs/")
+                elif "FAIL" in (sa, sb):
+                    fail("weather and map files failed their checks: " + "; ".join(fa + fb))
+                else:
+                    submit_p(a.name, e, cfg, st)
+            elif stage == "P":
+                sc, fc = gate_status(d, "C"); sd, fd_ = gate_status(d, "D")
+                if sc is None:
+                    fail(open(note).read().strip() if os.path.exists(note) else f"the job ended ({js[0]}) before real.exe was checked; see prep/rsl.error.0000")
+                elif sc == "FAIL":
+                    fail("start files failed their checks: " + "; ".join(fc))
+                elif sd is None:
+                    fail(f"the job ended ({js[0]}) before the test run was checked; see smoke/rsl.error.0000")
+                elif sd == "FAIL":
+                    fail("the test run failed: " + "; ".join(fd_))
+                else:
+                    st["smoke_ranks"] = min(int(e["rank_cap"]), int(cfg["cores_per_node"]))
+                    submit_x(a.name, e, cfg, st)
+            elif stage == "X":
+                from . import gate_e
+                run = os.path.join(d, "run")
+                end = gate_e.ending(run)
+                if end in ("finished", "domain_edge"):
+                    s_e = gate_e.run(run, os.path.join(d, "fire.yaml"), os.path.join(d, "gates"))
+                    how = "finished" if end == "finished" else "stopped early: the fire reached the edge of its area (output up to then is kept)"
+                    if s_e == "FAIL":
+                        fail(f"the run {how.split(':')[0]}, but its output failed the final check: " + "; ".join(gate_status(d, "E")[1]))
+                    else:
+                        put_state(a.name, a.id, st, event="done", status="done", detail=how + ("" if s_e == "PASS" else "; final check has warnings"))
+                        log("batch_fire_done", batch=a.name, fire=a.id, ending=end, gate_E=s_e)
+                elif end == "crash":
+                    gate_e.run(run, os.path.join(d, "fire.yaml"), os.path.join(d, "gates"))
+                    fail("the simulation crashed; see run/rsl.error.* (gate E has the details)")
+                else:
+                    last = latest_restart(run)
+                    begun = _dt.datetime.fromisoformat(st["segment_start"])
+                    if last and last > begun and st["segment"] < int(cfg["max_segments"]):
+                        say(f"job ended ({js[0]}) at restart time {last}; continuing")
+                        submit_x(a.name, e, cfg, st)
+                    elif last and last > begun:
+                        fail(f"reached {last} after {st['segment']} jobs, the most allowed (max_segments); the output so far is kept")
+                    else:
+                        fail(f"the job ended ({js[0]}) without finishing and without a newer restart file; see run/rsl.error.0000 and logs/")
+        except Exception as ex:
+            fail(f"could not go on: {ex}")
+
+
+def heal(name):
+    """A fire whose job and the small job after it have both ended, but which was never moved on (the small job was
+    lost with its node, say), is moved on here. Returns how many."""
+    cfg, fires = load_plan(name)
+    n = 0
+    for e in fires:
+        st = state(name, e["id"])
+        if not st or st.get("status") != "queued":
+            continue
+        js = slurm_state([st.get("job"), st.get("follower")])
+        both = [js.get(str(st.get(k))) for k in ("job", "follower")]
+        if all(b and b[0] not in ACTIVE for b in both):
+            say(f"{e['id']}: its jobs have ended but it was not moved on; doing that now")
+            advance(name, e["id"], st.get("job")); n += 1
+    if n:
+        pump(name)
+    return n
+
+
+# ---------------------------------------------------------------- submit, pump
+def cmd_submit(a):
+    cfg, fires = load_plan(a.name)
+    if not person().get("NAME"):
+        raise SystemExit("no profile: run wrf-me --name 'Your Name' --email you@buffalo.edu first")
+    with Lock(os.path.join(bdir(a.name), ".budget.lock")):
+        b = budget(a.name)
+        if a.budget is not None:
+            b["limit"] = float(a.budget)
+        if a.max_active:
+            b["max_active"] = int(a.max_active)
+        if not b.get("limit"):
+            raise SystemExit("give the most this batch may use: --budget CORE_HOURS (see the estimate in PLAN.txt)")
+        only = a.only.split(",") if a.only else None
+        unknown = [x for x in (only or []) if x not in {e["id"] for e in fires}]
+        if unknown:
+            raise SystemExit(f"not in the plan: {', '.join(unknown)}")
+        q = set(b.get("queue", []))
+        add = [e["id"] for e in sorted(fires, key=lambda e: e.get("est_core_h", 0))
+               if (e["status"] == "ready" or (e["status"] == "review" and (a.include_review or (only and e["id"] in only))))
+               and (not only or e["id"] in only) and e["id"] not in q]
+        skipped = [e["id"] for e in fires if only and e["id"] in only and e["status"] == "blocked"]
+        b["queue"] = b.get("queue", []) + add
+        if not a.dry_run:
+            save_budget(a.name, b)
+    need = sum(e["est_core_h"] + overhead(cfg) for e in fires if e["id"] in add)
+    say(f"{len(add)} fires added to the batch's queue ({len(b['queue'])} in all); estimated {need:,.0f} core-hours for these; budget {b['limit']:,.0f}")
+    if skipped:
+        say("blocked, not added: " + ", ".join(skipped))
+    if a.dry_run:
+        say("dry run: nothing submitted. Would start first: " + ", ".join(add[:int(b.get('max_active', cfg['max_active']))]))
+        return
+    log("batch_submit", batch=a.name, added=len(add), budget=b["limit"], only=a.only or "", include_review=a.include_review)
+    n = pump(a.name)
+    say(f"{n} fires started now; the rest start by themselves as others finish (at most {b.get('max_active', cfg['max_active'])} at a time)")
+    say(f"watch with: wrf-batch status {a.name}")
+
+
+def pump(name):
+    """Start queued fires while fewer than max_active are in progress and the budget allows. Returns how many started."""
+    cfg, fires = load_plan(name)
+    by = {e["id"]: e for e in fires}
+    started = 0
+    with Lock(os.path.join(bdir(name), ".pump.lock")):
+        b = budget(name)
+        limit_active = int(b.get("max_active", cfg["max_active"]))
+        wdir = planner.root_path(cfg["weather_dir"])
+        states = {fid: state(name, fid) for fid in b.get("queue", [])}
+        active = sum(1 for s in states.values() if s and s.get("status") in ("queued", "new"))
+        waiting = {}
+        for fid in b.get("queue", []):
+            if active >= limit_active:
+                break
+            if states[fid]:
+                continue
+            e = by[fid]
+            miss = hrrr.missing(wdir, e["start"], e["end"])
+            if miss:
+                waiting[fid] = f"weather files missing for {len(miss)} hours (wrf-batch weather {name})"; continue
+            b = budget(name)
+            if spent(b) + e["est_core_h"] + overhead(cfg) > b["limit"]:
+                waiting[fid] = f"would go over the budget ({spent(b):,.0f} of {b['limit']:,.0f} core-hours committed)"; continue
+            try:
+                start_fire(name, e, cfg)
+                started += 1; active += 1
+            except Exception as ex:
+                waiting[fid] = f"could not be submitted: {ex}"
+        b = budget(name)
+        b["waiting"] = waiting
+        save_budget(name, b)
+    write_status(name)
+    return started
+
+
+# ---------------------------------------------------------------- status, retry, stop
+def progress(run_dir):
+    f = os.path.join(run_dir, "rsl.error.0000")
+    if not os.path.exists(f):
+        return None
+    with open(f, "rb") as fh:
+        fh.seek(0, 2); size = fh.tell(); fh.seek(max(0, size - 200_000))
+        tail = fh.read().decode("utf-8", "replace")
+    m = re.findall(r"Timing for main: time (\d{4}-\d\d-\d\d_\d\d:\d\d:\d\d) on domain\s+1:", tail)
+    return _dt.datetime.strptime(m[-1], "%Y-%m-%d_%H:%M:%S") if m else None
+
+
+def write_status(name):
+    cfg, fires = load_plan(name)
+    b = budget(name)
+    sts = {e["id"]: state(name, e["id"]) for e in fires}
+    js = slurm_state([s.get("job") for s in sts.values() if s and s.get("status") == "queued"])
+    L = [f"Batch {name}   {_dt.datetime.now():%Y-%m-%d %H:%M}   budget {spent(b):,.0f} of {b.get('limit', 0):,.0f} core-hours committed or used", ""]
+    L.append(f"{'FIRE':<26} {'STAGE':<26} {'STATE':<10} {'JOB':<10} {'REACHED':<12} {'DONE':>5} {'GATES':<16} {'CORE-H':>8}  NOTE")
+    count = {}
+    for e in fires:
+        s = sts[e["id"]]
+        d = fdir(name, e["id"])
+        if not s:
+            if e["id"] in b.get("queue", []):
+                kind, note = "waiting", b.get("waiting", {}).get(e["id"], "in the queue")
+            else:
+                kind, note = e["status"], " | ".join(e.get("blocked", []) + e.get("review", []))[:110] if e["status"] != "ready" else "not submitted"
+            count[kind] = count.get(kind, 0) + 1
+            L.append(f"{e['id']:<26} {'-':<26} {kind:<10} {'-':<10} {'-':<12} {'-':>5} {'-':<16} {'-':>8}  {note}")
+            continue
+        stage = s["stage"]
+        label = f"{stage} {STAGES[stage]}" + (f" (job {s['segment']})" if stage == "X" and s.get("segment", 1) > 1 else "")
+        stt = s["status"]
+        if stt == "queued":
+            stt = js.get(str(s.get("job")), ("queued",))[0].lower()
+        count[stt] = count.get(stt, 0) + 1
+        gates = " ".join(f"{g}:{(gate_status(d, g)[0] or '-')[0]}" for g in "ABCDE")
+        reached, pct = "-", "-"
+        if stage == "X":
+            p = progress(os.path.join(d, "run"))
+            if p:
+                reached = f"{p:%m-%d %H:%M}"
+                pct = f"{100 * (p - e['start']).total_seconds() / (e['end'] - e['start']).total_seconds():.0f}%"
+        used = sum(b["fires"].get(e["id"], {}).values())
+        L.append(f"{e['id']:<26} {label:<26} {stt:<10} {str(s.get('job', '-')):<10} {reached:<12} {pct:>5} {gates:<16} {used:>8,.0f}  {s.get('detail', '')[:140]}")
+    L.insert(1, "  " + ", ".join(f"{k}: {v}" for k, v in sorted(count.items())))
+    L.append("")
+    L.append("Gates: P pass, W warning, F fail, - not run yet. Details: batches/%s/fires/<FIRE>/gates/GATES.txt" % name)
+    txt = "\n".join(L) + "\n"
+    p = os.path.join(bdir(name), "STATUS.txt")
+    with open(p + ".tmp", "w") as f:
+        f.write(txt)
+    os.replace(p + ".tmp", p)
+    return txt
+
+
+def cmd_status(a):
+    if not a.name:
+        names = sorted(n for n in (os.listdir(os.path.join(ROOT, "batches")) if os.path.isdir(os.path.join(ROOT, "batches")) else [])
+                       if os.path.exists(os.path.join(bdir(n), "plan.json")))
+        if not names:
+            say("no batches yet; make one with: wrf-batch plan SHEET"); return
+        say(f"{'BATCH':<28} {'FIRES':>5} {'STARTED':>8} {'DONE':>5} {'FAILED':>7}  PLANNED")
+        for n in names:
+            d = json.load(open(os.path.join(bdir(n), "plan.json")))
+            sts = [state(n, e["id"]) for e in d["fires"]]
+            say(f"{n:<28} {len(sts):>5} {sum(1 for s in sts if s):>8} {sum(1 for s in sts if s and s['status'] == 'done'):>5} "
+                f"{sum(1 for s in sts if s and s['status'] == 'failed'):>7}  {d.get('planned', '')[:16]}")
+        return
+    heal(a.name)
+    say(write_status(a.name))
+
+
+def cmd_settings(a):
+    cfg = planner.load_conf(os.path.join(ROOT, "batch.conf"), os.path.join(bdir(a.name), "batch.conf") if a.name else None)
+    say("Settings (key = value). Lab-wide: %s/batch.conf. For one batch: wrf-batch plan SHEET --name N --set key=value" % ROOT)
+    for k, v, d in planner.SETTINGS:
+        if d is None:
+            say(f"\n{k}")
+        else:
+            say(f"  {k:<24} {str(cfg[k]) or '(blank)':<26} {d}" + ("" if cfg[k] == v else f"   [default {v}]"))
+
+
+def cmd_retry(a):
+    cfg, fires = load_plan(a.name)
+    e = next((x for x in fires if x["id"] == a.id), None)
+    st = state(a.name, a.id)
+    if not e or not st:
+        raise SystemExit(f"{a.id} has not been started in batch {a.name}")
+    if st["status"] == "queued" and slurm_state([st["job"]]).get(str(st["job"]), ("x",))[0] in ACTIVE:
+        raise SystemExit(f"{a.id} still has job {st['job']} queued or running")
+    log("batch_retry", batch=a.name, fire=a.id, stage=st["stage"])
+    stage = st["stage"]
+    st["attempts"][stage] = st["attempts"].get(stage, 0) + 1
+    d = fdir(a.name, a.id)
+    note = os.path.join(d, "logs", "last_failure.txt")
+    if os.path.exists(note):
+        os.replace(note, note + f".{_dt.datetime.now():%Y%m%d_%H%M%S}")
+    aside = lambda gs: [os.replace(os.path.join(d, "gates", f"gate_{g}.json"), os.path.join(d, "gates", f"gate_{g}.json.before_{_dt.datetime.now():%Y%m%d_%H%M%S}"))
+                        for g in gs if os.path.exists(os.path.join(d, "gates", f"gate_{g}.json"))]
+    if stage == "W":
+        if aside("AB"):                           # the files were made and failed their checks: make them again from nothing
+            stamp = f"{_dt.datetime.now():%Y%m%d_%H%M%S}"
+            for x in ("inputs", "wps"):
+                os.replace(os.path.join(d, x), os.path.join(d, f"{x}.before_{stamp}"))
+                os.makedirs(os.path.join(d, x))
+            open(os.path.join(d, "wps", "namelist.wps"), "w").write(namelist_wps(e, cfg, e["start"], e["start"]))
+        for m in glob.glob(os.path.join(d, "inputs", "*")):
+            os.chmod(m, 0o644)
+        jid = submit_w(a.name, e, cfg, st)
+    elif stage == "P":
+        aside("CD"); jid = submit_p(a.name, e, cfg, st)
+    else:
+        if st.get("status") != "held":          # a held job was never submitted; a failed one is done again
+            st["segment"] = max(0, st["segment"] - 1)
+        aside("E"); jid = submit_x(a.name, e, cfg, st)
+    say(f"{a.id}: stage {stage} submitted again" + (f" as job {jid}" if jid else " was not submitted: " + state(a.name, a.id).get("detail", "")))
+    write_status(a.name)
+
+
+def cmd_stop(a):
+    cfg, fires = load_plan(a.name)
+    ids = [a.id] if a.id else [e["id"] for e in fires]
+    log("batch_stop", batch=a.name, fire=a.id or "ALL")
+    n = 0
+    if not a.id:
+        with Lock(os.path.join(bdir(a.name), ".budget.lock")):
+            b = budget(a.name)
+            b["queue"] = [f for f in b.get("queue", []) if state(a.name, f)]
+            save_budget(a.name, b)
+    if a.id and not state(a.name, a.id):
+        with Lock(os.path.join(bdir(a.name), ".budget.lock")):
+            b = budget(a.name)
+            if a.id in b.get("queue", []):
+                b["queue"].remove(a.id); save_budget(a.name, b)
+                say(f"{a.id} taken out of the queue (it had not started)")
+    for fid in ids:
+        st = state(a.name, fid)
+        if st and st.get("status") == "queued":
+            for j in (st.get("follower"), st.get("job")):
+                if j:
+                    run_cmd(["scancel", str(j)])
+            put_state(a.name, fid, st, event="stopped", status="stopped", detail="stopped by hand; start it again with wrf-batch retry")
+            n += 1
+    say(f"{n} fires stopped" + ("" if a.id else "; fires not yet started were taken out of the queue"))
+    write_status(a.name)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="wrf-batch", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("plan"); p.add_argument("sheet"); p.add_argument("--name"); p.add_argument("--conf"); p.add_argument("--set", action="append")
+    p = sub.add_parser("weather"); p.add_argument("name"); p.add_argument("--only"); p.add_argument("--check", action="store_true")
+    p = sub.add_parser("submit"); p.add_argument("name"); p.add_argument("--budget", type=float); p.add_argument("--only")
+    p.add_argument("--include-review", action="store_true"); p.add_argument("--max-active", type=int); p.add_argument("--dry-run", action="store_true")
+    p = sub.add_parser("status"); p.add_argument("name", nargs="?")
+    p = sub.add_parser("settings"); p.add_argument("name", nargs="?")
+    p = sub.add_parser("retry"); p.add_argument("name"); p.add_argument("id")
+    p = sub.add_parser("stop"); p.add_argument("name"); p.add_argument("id", nargs="?")
+    p = sub.add_parser("advance"); p.add_argument("name"); p.add_argument("id"); p.add_argument("--job")
+    for n in ("job-wps", "job-prep", "job-run"):
+        p = sub.add_parser(n); p.add_argument("name"); p.add_argument("id"); p.add_argument("--ranks", type=int, default=1)
+    a = ap.parse_args(argv)
+    fn = {"plan": cmd_plan, "weather": cmd_weather, "submit": cmd_submit, "status": cmd_status, "settings": cmd_settings, "retry": cmd_retry, "stop": cmd_stop,
+          "advance": cmd_advance, "job-wps": job_wps, "job-prep": job_prep, "job-run": job_run}[a.cmd]
+    rc = fn(a)
+    sys.exit(rc or 0)
+
+
+if __name__ == "__main__":
+    main()

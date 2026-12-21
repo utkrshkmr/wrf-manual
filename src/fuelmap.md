@@ -54,5 +54,5 @@ Any code WRF maps to category 14 is "no fuel" ([the code map](fire.html#how-fuel
 
 ## Checking it
 
-- `wrf-add-inputs` runs gate A (**A14** valid codes, **A15** burnable share, **A21** ignition cell burnable) and gate B (**B02** agreement with LANDFIRE). An edited map is meant to disagree with LANDFIRE where you edited it: B02 tells you by how much, and B03 lists which codes changed into which.
+- After a fire's weather-and-maps job, the batch runs gate A (**A14** valid codes, **A15** burnable share, **A21** ignition cell burnable) and gate B (**B02** agreement with LANDFIRE). An edited map is meant to disagree with LANDFIRE where you edited it: B02 tells you by how much, and B03 lists which codes changed into which.
 - For a one-run edit in `wrfinput_d02`, compare `NFUEL_CAT` before and after with `ncdump` or the script's own output, and keep the edited file's script and polygon beside the spec.

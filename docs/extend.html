@@ -20,19 +20,17 @@
 <h4>Start here</h4><ol>
 <li><a href="index.html"><span class="n"></span><span>Overview</span></a></li>
 <li><a href="start.html"><span class="n">0</span><span>Set up (once)</span></a></li>
-<li><a href="newfire.html"><span class="n">1</span><span>Your own fire</span></a></li>
-</ol>
-<h4>Fires we have run</h4><ol>
-<li><a href="fire-eaton.html"><span class="n">2</span><span>Eaton 2025</span></a></li>
-<li><a href="fire-canyon.html"><span class="n">3</span><span>Canyon 2025</span></a></li>
-<li><a href="fire-cranston.html"><span class="n">4</span><span>Cranston 2018</span></a></li>
-<li><a href="fire-long.html"><span class="n">5</span><span>Long 2024</span></a></li>
+<li><a href="batch.html"><span class="n">1</span><span>Run a sheet of fires</span></a></li>
+<li><a href="sheet.html"><span class="n">2</span><span>What the sheet needs</span></a></li>
+<li><a href="status.html"><span class="n">3</span><span>Follow it and fix what stops</span></a></li>
+<li><a href="settings.html"><span class="n">4</span><span>Settings</span></a></li>
 </ol>
 <h4>Help</h4><ol>
-<li><a href="skill.html"><span class="n">6</span><span>AI chat helper</span></a></li>
+<li><a href="skill.html"><span class="n">5</span><span>AI chat helper</span></a></li>
 </ol>
 <h4>How it works</h4><ol>
-<li><a href="gates.html"><span class="n">7</span><span>The checks behind each step</span></a></li>
+<li><a href="how.html"><span class="n">6</span><span>What happens to each fire</span></a></li>
+<li><a href="gates.html"><span class="n">7</span><span>What each check tests</span></a></li>
 </ol>
 <h4>Advanced: research inputs</h4><ol>
 <li><a href="extend.html" class="on"><span class="n">8</span><span>Where each change goes</span></a></li>
@@ -154,18 +152,19 @@
 </tbody>
 </table></div>
 <h2 id="how-a-change-becomes-a-run">How a change becomes a run</h2>
-<p>Every change ends up in one of two places, and that decides what you do next with the <a href="gates.html">gating system</a>:</p>
+<p>Every change ends up in one of two places, and that decides how a <a href="batch.html">batch</a> picks it up:</p>
 <ul>
-<li><strong>A change to the inputs</strong> (a new fuel map, terrain, a moisture map, a perimeter written into a file): register it as a new input version with <code>wrf-add-inputs</code>, so gates A and B check it and the old version stays untouched.</li>
-<li><strong>A change to the namelists</strong> (<code>&amp;fire</code> options, <code>namelist.fire</code> columns): copy the fire's spec to a new folder, edit the copy, and run gates C and D on it before <code>wrf-submit</code>.</li>
+<li><strong>A change to the model settings</strong> (<code>&amp;fire</code> options in <code>namelist.input</code>, columns of <code>namelist.fire</code>): copy the template, edit the copy, and plan a batch with <code>--set base_namelist=/full/path/namelist.input</code> or <code>--set namelist_fire=/full/path/namelist.fire</code>. Every fire in that batch runs with it, and gates C and D check each fire before its simulation is submitted. See <a href="settings.html#the-model-settings">Settings</a>.</li>
+<li><strong>A different fuel map</strong>: add it as a named layer beside the LANDFIRE releases (<code>wrf-static --wire</code> gives it a name), and put that name in the sheet's <code>Fuel</code> column for the fires that should use it. Gates A and B check the inputs built from it.</li>
+<li><strong>A change written into one fire's input files</strong> (a moisture map in <code>wrfinput_d02</code>, a perimeter, an edited fuel map for one run): the batch does not do this yet. It builds every fire's inputs itself and does not take edited files. The earlier one-fire-at-a-time commands, which do, are kept in the code under <code>bin/legacy/</code>.</li>
 </ul>
-<p>Either way the run's manifest records exactly which inputs and which namelists it used, so a variant can never be mistaken for the baseline.</p>
+<p>A baseline and a variant are two batches with different names, so their results never mix, and each batch's <code>batch.conf</code> records the settings it ran with.</p>
 <h2 id="output-for-analysis">Output for analysis</h2>
 <p><code>iofields_filename = 'fire_out.txt', 'fire_out.txt'</code> in <code>&amp;time_control</code>, with a file such as:</p>
 <pre><code class="language-text">+:h:0:FIRE_AREA,TIGN_G,ROS,FGRNHFX,FGRNQFX,FMC_G,FLAME_LENGTH,ROS_FRONT,UF,VF,LFN
 </code></pre>
 <p>adds those fields to the history output of each domain. <code>-:h:0:</code> removes fields, which helps when the fire domain's output is large.</p>
-<nav class="pager"><a class="prev" href="gates.html"><small>Previous</small>The checks behind each step</a><a class="next" href="moisture.html"><small>Next</small>Fuel moisture</a></nav>
+<nav class="pager"><a class="prev" href="gates.html"><small>Previous</small>What each check tests</a><a class="next" href="moisture.html"><small>Next</small>Fuel moisture</a></nav>
 <footer class="foot">Checked against the WRF 4.6.0 and WPS 4.6 source. Built from <code>src/extend.md</code>.</footer>
 </article>
 </main>

@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Fake wrf.exe. Behaviour switches (environment): FAKE_WRF=crash|edge, FAKE_WRF_STOP_AFTER_H=<simulated hours> (acts like a
+time-limit kill: stops without a success line), FAKE_SPS=<seconds per step written in the timing lines>."""
+import os, sys, glob, datetime as dt
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from fakelib import *
+t = nml("namelist.input")
+g = lambda n, i=0: vals(t, n)[i]
+s = dt.datetime(*[int(g(f"start_{k}")) for k in ("year", "month", "day", "hour", "minute", "second")])
+run = dt.timedelta(days=int(g("run_days")), hours=int(g("run_hours")), minutes=int(g("run_minutes")), seconds=int(g("run_seconds")))
+restart = g("restart").lower().startswith(".t")
+rint, hist = int(g("restart_interval")), int(g("history_interval", 1))
+ign_s = float(g("fire_ignition_start_time1", 1)); ilat, ilon = float(g("fire_ignition_start_lat1", 1)), float(g("fire_ignition_start_lon1", 1))
+sps = float(os.environ.get("FAKE_SPS", "0.5"))
+mode, stop_h = os.environ.get("FAKE_WRF", ""), float(os.environ.get("FAKE_WRF_STOP_AFTER_H", "1e9"))
+log = open("rsl.error.0000", "w")
+if restart and not (os.path.exists(f"wrfrst_d01_{s:%Y-%m-%d_%H:%M:%S}") and os.path.exists(f"wrfrst_d02_{s:%Y-%m-%d_%H:%M:%S}")):
+    log.write("-------------- FATAL CALLED ---------------\nfake wrf.exe: restart file not found\n"); sys.exit(1)
+if not restart and not os.path.exists("wrfinput_d02"):
+    log.write("-------------- FATAL CALLED ---------------\nfake wrf.exe: wrfinput_d02 not found\n"); sys.exit(1)
+sim0 = s
+if restart:                      # simulation start = first history file's time (kept by earlier segments)
+    sim0 = when(sorted(glob.glob("wrfout_d02_*"))[0][len("wrfout_d02_"):]) if glob.glob("wrfout_d02_*") else s
+log.write(" max gradient    0.4200000      max error against zsf   0.000000\n")
+if mode == "crash":
+    log.write("Timing for main: time %s on domain   1:    %.5f elapsed seconds\n" % ((s + dt.timedelta(minutes=1)).strftime("%Y-%m-%d_%H:%M:%S"), sps))
+    log.write("forrtl: severe (174): SIGSEGV, segmentation fault occurred\n"); sys.exit(1)
+with Dataset("wrfinput_d02") as a:
+    fuel = np.asarray(a["NFUEL_CAT"][0]); dx2 = float(a.getncattr("DX"))
+ny, nx = fuel.shape
+t_wps = None
+# fire-mesh coordinates: centred on the ignition for the fake (only the ignition cell matters to the checks)
+yy, xx = np.mgrid[0:ny, 0:nx]
+fxlat = ilat + (yy - ny // 2) * 25.0 / 111200.0; fxlon = ilon + (xx - nx // 2) * 25.0 / (111200.0 * np.cos(np.radians(ilat)))
+dist = np.hypot(yy - ny // 2, xx - nx // 2) * 25.0
+minute = dt.timedelta(minutes=1)
+now_t, end_t, k = s, s + run, 0
+def out(tm):
+    el = (tm - sim0).total_seconds()
+    tign = np.where(dist <= max(0.0, el - ign_s) * 0.05, ign_s + dist / 0.05, 1e9).astype("f4")     # 0.05 m/s spread
+    if mode == "edge":
+        tign[:4] = ign_s + 1800.0
+    for d in (1, 2):
+        with Dataset(f"wrfout_d{d:02d}_{tm:%Y-%m-%d_%H:%M:%S}", "w") as nc:
+            nc.setncattr("DX", dx2 * (9 if d == 1 else 1))
+            nc.createDimension("Time", 1); char_times(nc, [tm])
+            nc.createDimension("y", 4); nc.createDimension("x", 4)
+            for v in ("U", "V", "T", "PSFC"):
+                nc.createVariable(v, "f4", ("Time", "y", "x"))[0] = 1.0
+            if d == 2:
+                nc.createDimension("fy", ny); nc.createDimension("fx", nx)
+                for nm, arr in (("TIGN_G", tign), ("FXLAT", fxlat), ("FXLONG", fxlon), ("FIRE_AREA", (tign <= el).astype("f4")), ("FGRNHFX", np.zeros((ny, nx)))):
+                    nc.createVariable(nm, "f4", ("Time", "fy", "fx"))[0] = arr
+if hist < 90000:
+    out(now_t)
+while now_t < end_t:
+    now_t += minute; k += 1
+    log.write("Timing for main: time %s on domain   1:    %.5f elapsed seconds\n" % (now_t.strftime("%Y-%m-%d_%H:%M:%S"), sps))
+    el_min = int((now_t - sim0).total_seconds() // 60)
+    if hist < 90000 and el_min % hist == 0:
+        out(now_t)
+    if rint < 90000 and el_min % rint == 0:
+        for d in (1, 2):
+            open(f"wrfrst_d{d:02d}_{now_t:%Y-%m-%d_%H:%M:%S}", "w").write("fake restart\n")
+    if (now_t - s).total_seconds() / 3600 >= stop_h:
+        log.close(); sys.exit(137)
+    if mode == "edge" and (now_t - sim0).total_seconds() > ign_s + 3600:
+        log.write("crown fire reached domain boundary: stopping\n"); log.close(); sys.exit(1)
+log.write("d01 %s wrf: SUCCESS COMPLETE WRF\n" % now_t.strftime("%Y-%m-%d_%H:%M:%S"))

@@ -1,0 +1,29 @@
+<svg viewBox="0 0 900 430" role="img" aria-label="Each fire in the sheet goes through three jobs; a small check job after each decides whether the next one is submitted">
+<defs><marker id="bf-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah"/></marker>
+<marker id="bf-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah-acc"/></marker></defs>
+<text x="20" y="28" class="t-title">One fire, three jobs. After each job a check decides: go on, or stop this fire and say why</text>
+<rect x="20" y="52" width="150" height="96" rx="10" class="box-file"/>
+<text x="95" y="80" text-anchor="middle" class="t-name">One row</text><text x="95" y="100" text-anchor="middle" class="t-small">name, place,</text><text x="95" y="116" text-anchor="middle" class="t-small">ignition and end time,</text><text x="95" y="132" text-anchor="middle" class="t-small">final size</text>
+<rect x="196" y="52" width="196" height="96" rx="10" class="box-strong"/>
+<text x="294" y="78" text-anchor="middle" class="t-name">W  weather and maps</text><text x="294" y="100" text-anchor="middle" class="t-small">1 core, a few hours</text><text x="294" y="118" text-anchor="middle" class="t-small">fuel, terrain and hourly</text><text x="294" y="134" text-anchor="middle" class="t-small">weather on the fire's grid</text>
+<rect x="418" y="52" width="196" height="96" rx="10" class="box-strong"/>
+<text x="516" y="78" text-anchor="middle" class="t-name">P  start files and test run</text><text x="516" y="100" text-anchor="middle" class="t-small">1 node, under an hour</text><text x="516" y="118" text-anchor="middle" class="t-small">two simulated minutes,</text><text x="516" y="134" text-anchor="middle" class="t-small">which also measure the speed</text>
+<rect x="640" y="52" width="240" height="96" rx="10" class="box-acc"/>
+<text x="760" y="78" text-anchor="middle" class="t-name">X  the simulation</text><text x="760" y="100" text-anchor="middle" class="t-small">1 to 24 nodes, hours to days</text><text x="760" y="118" text-anchor="middle" class="t-small">sized from the measured speed;</text><text x="760" y="134" text-anchor="middle" class="t-small">resumes if a job runs out of time</text>
+<g class="ln" marker-end="url(#bf-a)"><path d="M170 100H194"/><path d="M392 100H416"/><path d="M614 100H638"/></g>
+<g class="ln-dash"><path d="M294 148V190"/><path d="M516 148V190"/><path d="M760 148V190"/></g>
+<rect x="196" y="190" width="196" height="104" rx="10" class="box-blue"/>
+<text x="210" y="214" class="t-name">Checks A and B</text><text x="210" y="234" class="t-small">every hour of weather present</text><text x="210" y="250" class="t-small">fuel map matches LANDFIRE</text><text x="210" y="266" class="t-small">terrain present and sensible</text><text x="210" y="282" class="t-small">ignition inside, on burnable fuel</text>
+<rect x="418" y="190" width="196" height="104" rx="10" class="box-blue"/>
+<text x="432" y="214" class="t-name">Checks C and D</text><text x="432" y="234" class="t-small">start files match the sheet's</text><text x="432" y="250" class="t-small">times and ignition point</text><text x="432" y="266" class="t-small">the model starts cleanly</text><text x="432" y="282" class="t-small">seconds per step measured</text>
+<rect x="640" y="190" width="240" height="104" rx="10" class="box-blue"/>
+<text x="654" y="214" class="t-name">Check E</text><text x="654" y="234" class="t-small">how it ended: finished, fire at the edge,</text><text x="654" y="250" class="t-small">crashed, or out of time</text><text x="654" y="266" class="t-small">fire started where and when the sheet</text><text x="654" y="282" class="t-small">says; output complete</text>
+<g class="ln-acc" marker-end="url(#bf-r)"><path d="M294 294V336"/><path d="M516 294V336"/><path d="M760 294V336"/></g>
+<rect x="196" y="338" width="684" height="68" rx="10" class="box"/>
+<text x="210" y="362" class="t-name">A check that fails stops that fire only</text>
+<text x="210" y="382" class="t-small">The status table shows the reason in a sentence. The other fires carry on, and the next fire in the queue starts.</text>
+<text x="210" y="398" class="t-small">Nothing expensive is submitted before the cheap step in front of it has passed.</text>
+<rect x="20" y="190" width="150" height="216" rx="10" class="box-green"/>
+<text x="34" y="214" class="t-name">Budget</text><text x="34" y="236" class="t-small">You give the most</text><text x="34" y="252" class="t-small">core-hours the batch</text><text x="34" y="268" class="t-small">may use. A run that</text><text x="34" y="284" class="t-small">would go over it is</text><text x="34" y="300" class="t-small">held, not submitted.</text>
+<text x="34" y="330" class="t-name">Queue</text><text x="34" y="352" class="t-small">At most 10 fires are</text><text x="34" y="368" class="t-small">in progress at once;</text><text x="34" y="384" class="t-small">the rest start as</text><text x="34" y="400" class="t-small">others finish.</text>
+</svg>

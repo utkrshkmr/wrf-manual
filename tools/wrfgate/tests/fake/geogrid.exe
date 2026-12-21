@@ -1,0 +1,11 @@
+#!/usr/bin/env python3
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from fakelib import *
+t = nml()
+if os.environ.get("FAKE_GEOGRID_FAIL"):
+    open("geogrid.log", "w").write("ERROR: fake geogrid failure\n"); sys.exit(1)
+for d in (1, 2):
+    with Dataset(f"geo_em.d{d:02d}.nc", "w") as nc:
+        nc.setncattr("fake", 1)
+open("geogrid.log", "w").write("!  Successful completion of program geogrid.exe  !\n")

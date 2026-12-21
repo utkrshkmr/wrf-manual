@@ -2,7 +2,7 @@
 # Submit a production run: wrf-submit FIRE SPEC_DIR --nodes N --ranks R --time HH:MM:SS [--constraint X] [--inputs V] [--name TAG]
 # Refuses unless a gate D smoke run of the same namelists on the same input version passed.
 # Reuses the wrfinput/wrfbdy files that gate C checked, runs wrf.exe, then gate E.
-source "$(dirname "$(readlink -f "$0")")/../lib/wrfgate.sh"
+source "$(dirname "$(readlink -f "$0")")/../../lib/wrfgate.sh"
 wg_start
 [[ $# -ge 2 ]] || { sed -n '2,4p' "$0"; exit 1; }
 FIRE=$1; SPEC=$(readlink -f "$2"); shift 2

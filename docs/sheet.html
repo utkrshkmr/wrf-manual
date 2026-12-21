@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What the sheet needs · WRF-Fire Manual</title>
+<meta name="description" content="One fire per row. Four facts are required; a few more make the runs better. Extra columns are ignored, so a sheet made for another purpose usually works as it is.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
+</head>
+<body>
+<div class="topbar"><a href="index.html">WRF-Fire Manual</a><button type="button" onclick="document.querySelector('.side').classList.add('open')">Menu</button></div>
+<div class="layout">
+<nav class="side" aria-label="Site">
+<button type="button" class="close" onclick="this.parentNode.classList.remove('open')">Close</button>
+<a class="brand" href="index.html"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" rx="8" fill="#b4501f"/><path d="M15 5c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-5 3-7 0 3 1 4 2 4 0-3 0-6 1-9z" fill="#f6e2d5"/></svg><b>WRF-Fire Manual<span>WPS → WRF on UB CCR</span></b></a>
+<h4>Start here</h4><ol>
+<li><a href="index.html"><span class="n"></span><span>Overview</span></a></li>
+<li><a href="start.html"><span class="n">0</span><span>Set up (once)</span></a></li>
+<li><a href="batch.html"><span class="n">1</span><span>Run a sheet of fires</span></a></li>
+<li><a href="sheet.html" class="on"><span class="n">2</span><span>What the sheet needs</span></a></li>
+<li><a href="status.html"><span class="n">3</span><span>Follow it and fix what stops</span></a></li>
+<li><a href="settings.html"><span class="n">4</span><span>Settings</span></a></li>
+</ol>
+<h4>Help</h4><ol>
+<li><a href="skill.html"><span class="n">5</span><span>AI chat helper</span></a></li>
+</ol>
+<h4>How it works</h4><ol>
+<li><a href="how.html"><span class="n">6</span><span>What happens to each fire</span></a></li>
+<li><a href="gates.html"><span class="n">7</span><span>What each check tests</span></a></li>
+</ol>
+<h4>Advanced: research inputs</h4><ol>
+<li><a href="extend.html"><span class="n">8</span><span>Where each change goes</span></a></li>
+<li><a href="moisture.html"><span class="n">9</span><span>Fuel moisture</span></a></li>
+<li><a href="fuelmap.html"><span class="n">10</span><span>The fuel map</span></a></li>
+<li><a href="fuelprops.html"><span class="n">11</span><span>How a fuel type burns</span></a></li>
+<li><a href="ignitions.html"><span class="n">12</span><span>Ignitions and perimeters</span></a></li>
+<li><a href="terrain.html"><span class="n">13</span><span>Terrain and slope</span></a></li>
+<li><a href="coupling.html"><span class="n">14</span><span>Fire and atmosphere</span></a></li>
+</ol>
+<h4>WRF mechanics</h4><ol>
+<li><a href="env.html"><span class="n">15</span><span>Environment and data</span></a></li>
+<li><a href="domain.html"><span class="n">16</span><span>Domain design</span></a></li>
+<li><a href="geogrid.html"><span class="n">17</span><span>Static data (geogrid)</span></a></li>
+<li><a href="ungrib.html"><span class="n">18</span><span>Weather (ungrib)</span></a></li>
+<li><a href="metgrid.html"><span class="n">19</span><span>Merge (metgrid)</span></a></li>
+<li><a href="real.html"><span class="n">20</span><span>real.exe and namelist.input</span></a></li>
+<li><a href="fire.html"><span class="n">21</span><span>The fire model</span></a></li>
+<li><a href="run.html"><span class="n">22</span><span>Running it on Slurm</span></a></li>
+<li><a href="reference.html"><span class="n">23</span><span>Reference and failures</span></a></li>
+</ol>
+<button type="button" class="theme-btn" onclick="toggleTheme()">Light / dark</button>
+</nav>
+<main>
+<article class="page">
+<p class="kicker">Before you start</p>
+<h1>What the sheet needs</h1>
+<p class="lead">One fire per row. Four facts are required; a few more make the runs better. Extra columns are ignored, so a sheet made for another purpose usually works as it is.</p>
+<nav class="toc"><b>On this page</b><ul><li><a href="#the-columns">The columns</a></li><li><a href="#how-the-sheet-is-read">How the sheet is read</a></li><li><a href="#when-a-row-is-blocked-or-set-aside-for-review">When a row is blocked or set aside for review</a></li><li><a href="#worked-example-the-tier-a-sheet">Worked example: the Tier A sheet</a></li></ul></nav>
+<h2 id="the-columns">The columns</h2>
+<p>The header row can be anywhere in the first 30 rows; titles above it are fine. Column names are matched without regard to capitals, spaces or underscores, and any of the names listed is accepted.</p>
+<h3 id="required">Required</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>What</th>
+<th>Column name (any of)</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Fire name</td>
+<td><code>FIRE_NAME</code>, <code>Name</code>, <code>Fire</code>, <code>Incident_Name</code></td>
+<td><code>Canyon</code></td>
+</tr>
+<tr>
+<td>Ignition latitude</td>
+<td><code>Ignition_Lat</code>, <code>Lat</code>, <code>Latitude</code></td>
+<td><code>34.439636</code></td>
+</tr>
+<tr>
+<td>Ignition longitude</td>
+<td><code>Ignition_Lon</code>, <code>Lon</code>, <code>Longitude</code></td>
+<td><code>-118.735548</code></td>
+</tr>
+<tr>
+<td>Ignition time</td>
+<td><code>Sim_Start_T0</code>, <code>Start_Local</code>, <code>Ignition_Local</code> (California local time) or <code>Ignition_UTC</code>, <code>Start_UTC</code></td>
+<td><code>2025-08-07 13:25</code></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="recommended">Recommended</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>What</th>
+<th>Column name (any of)</th>
+<th>If it is missing</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>End of the simulation</td>
+<td><code>Sim_End</code>, <code>End_Local</code> or <code>End_UTC</code>, <code>Sim_End_UTC</code></td>
+<td>24 hours after ignition</td>
+</tr>
+<tr>
+<td>Final size in acres</td>
+<td><code>GIS_ACRES</code>, <code>Acres</code>, <code>Final_Acres</code></td>
+<td>the smallest fire area (21.6 km square) is used</td>
+</tr>
+<tr>
+<td>Year</td>
+<td><code>YEAR_</code>, <code>Year</code></td>
+<td>taken from the ignition date</td>
+</tr>
+<tr>
+<td>An ID that is unique in the sheet</td>
+<td><code>OBJECTID</code>, <code>ID</code></td>
+<td>the row number is used when two fires share a name and year</td>
+</tr>
+<tr>
+<td>The fire's extent: the box that contains everything it burnt</td>
+<td><code>Extent_MinLat</code>, <code>Extent_MaxLat</code>, <code>Extent_MinLon</code>, <code>Extent_MaxLon</code></td>
+<td>the area is estimated from the acres (see below)</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="optional-per-fire">Optional, per fire</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>What</th>
+<th>Column name (any of)</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Hours to simulate after ignition</td>
+<td><code>Sim_Hours</code></td>
+<td>overrides the batch's limit for this fire</td>
+</tr>
+<tr>
+<td>Fuel map</td>
+<td><code>Fuel_Layer</code>, <code>Fuel</code></td>
+<td>a layer's short name, such as <code>lf2023</code>; the list is in <code>/projects/academic/negarkhodoe/wrf/static/LAYERS.txt</code></td>
+</tr>
+<tr>
+<td>Leave this fire out</td>
+<td><code>Skip</code>, <code>Exclude</code></td>
+<td><code>yes</code> or <code>x</code></td>
+</tr>
+<tr>
+<td>Distance of the ignition point outside the mapped perimeter, in metres</td>
+<td><code>distance_m</code></td>
+<td>over 200 m sets the fire aside for review</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="how-the-sheet-is-read">How the sheet is read</h2>
+<ul>
+<li><strong>Times.</strong> A local-time column is read as California time, with daylight saving handled for the date (13:25 in August is 20:25 UTC; 13:25 in January is 21:25 UTC). A UTC column, if present, is used instead. Both date-and-time cells and text such as <code>2025-08-07 13:25</code> work.</li>
+<li><strong>The simulated window.</strong> It starts 2 hours before the ignition, on the hour, so the winds settle before the fire starts. It ends at the sheet's end time, rounded up to the hour, or at the batch's limit (72 hours after ignition unless you change <code>max_sim_hours</code>), whichever comes first. The plan says how many fires were cut short.</li>
+<li><strong>The fire's name on CCR</strong> is the name in capitals with the year: <code>Canyon</code> in 2025 becomes <code>CANYON_2025</code>. When two rows give the same result (two <code>River</code> fires in 2021), the sheet's ID is added: <code>RIVER_2021_1683</code>.</li>
+<li><strong>The simulated area.</strong> With an extent in the sheet, the fire area is that box plus 3 km on every side. Without one, the fire is given room to reach <code>2 × √(final area)</code> from the ignition point in every direction, plus 3 km. A fire of 5,000 acres gets about 24 km square. The estimate is generous for most fires and wasteful for the largest; an extent is better.</li>
+<li><strong>The fuel map</strong> is the newest LANDFIRE release older than the fire's year, so the map shows the land before the fire, not its scar. A release is named for the last year of changes it includes: LF2023 is right for a 2024 fire.</li>
+<li><strong>Weather</strong> is NOAA's HRRR analysis for each hour, downloaded by <code>wrf-batch weather</code>. <strong>Terrain</strong> and <strong>model settings</strong> are the same for every fire and come from the setup, not the sheet.</li>
+</ul>
+<h2 id="when-a-row-is-blocked-or-set-aside-for-review">When a row is blocked or set aside for review</h2>
+<p><code>plan</code> puts every row in one of three groups. <code>ready</code> rows run. <code>review</code> rows can run but someone should look first. <code>blocked</code> rows cannot run until the sheet or a setting changes.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>The plan says</th>
+<th>Group</th>
+<th>What to do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>no ignition latitude/longitude · no ignition time</td>
+<td>blocked</td>
+<td>Fill in the cells</td>
+</tr>
+<tr>
+<td>the end time is not after the ignition</td>
+<td>blocked</td>
+<td>Correct the times</td>
+</tr>
+<tr>
+<td>ignition … is outside the area the fuel and terrain maps cover</td>
+<td>blocked</td>
+<td>Check the coordinates (a missing minus sign on the longitude is the usual cause). The maps cover California</td>
+</tr>
+<tr>
+<td>fire area … is over the limit of 811</td>
+<td>blocked</td>
+<td>The fire is too large for the estimate from acres. Add the four extent columns for that row, or give it a <code>Sim_Hours</code> and the extent it had reached by then. Raising <code>max_fire_cells</code> also works but such runs are very expensive</td>
+</tr>
+<tr>
+<td>the terrain map covers only N% of the fire area</td>
+<td>blocked</td>
+<td>The area crosses the edge of the terrain map (near Oregon, Nevada or Mexico). Give an extent that stays inside, or ask for a larger terrain map</td>
+</tr>
+<tr>
+<td>needs about N h of run time even on N nodes</td>
+<td>blocked</td>
+<td>Shorten the window with <code>Sim_Hours</code></td>
+</tr>
+<tr>
+<td>no LANDFIRE release older than YEAR is installed</td>
+<td>blocked</td>
+<td>Ask for that release to be added, or name a layer in a <code>Fuel</code> column</td>
+</tr>
+<tr>
+<td>marked skip in the sheet</td>
+<td>blocked</td>
+<td>Nothing; that is what the column is for</td>
+</tr>
+<tr>
+<td>ignition point is N m outside the mapped perimeter</td>
+<td>review</td>
+<td>The lab's rule excludes ignition points more than 200 m outside the perimeter. Check the point; run it with <code>--only FIRE</code> if it is right</td>
+</tr>
+<tr>
+<td>the fuel map covers only N% of the fire area</td>
+<td>review</td>
+<td>Much of the area is ocean or outside the map; no fuel there. Usually fine for coastal fires</td>
+</tr>
+<tr>
+<td>the sheet's year differs from the ignition date</td>
+<td>review</td>
+<td>Correct whichever is wrong</td>
+</tr>
+</tbody>
+</table></div>
+<p>The plan also prints notes that block nothing: fires cut short, fires using an older fuel map than the ideal one, fires that need more than one job in a row.</p>
+<h2 id="worked-example-the-tier-a-sheet">Worked example: the Tier A sheet</h2>
+<p><code>TierA_first_pass.xlsx</code> has 75 fires from 2018 to 2025 and 36 columns. Checked as it stands, with no changes:</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Has everything required</td>
+<td>all 75 rows: name, year, ID, acres, ignition point, local start and end</td>
+</tr>
+<tr>
+<td>Ready</td>
+<td>61</td>
+</tr>
+<tr>
+<td>Review</td>
+<td>7: ignition point more than 200 m outside the perimeter (Border 32, Highland, Moc, River ×2, Tick, White)</td>
+</tr>
+<tr>
+<td>Blocked</td>
+<td>7: too large for an area estimated from acres (Antelope, County, Ferguson, Gifford, Park, Ranch, York)</td>
+</tr>
+<tr>
+<td>Two fires share a name and year</td>
+<td>Bear 2024 (554 and 566) and River 2021 (1683 and 1689); the sheet's ID keeps them apart</td>
+</tr>
+<tr>
+<td>What it does not have</td>
+<td>the extent of each fire. Every area is estimated from acres, which is what blocks the seven largest</td>
+</tr>
+<tr>
+<td>Cut short at 72 h</td>
+<td>28 of the 68 runnable fires burned for longer than 72 hours</td>
+</tr>
+<tr>
+<td>Older fuel map</td>
+<td>26 fires from 2020 to 2022 use LF2016, because the releases between (LF2019, LF2020) are not installed</td>
+</tr>
+</tbody>
+</table></div>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Hours simulated after ignition (at most)</th>
+<th>Core-hours, upper estimate</th>
+<th>Output</th>
+<th>Weather to download</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>24</td>
+<td>296,000</td>
+<td>3.7 TB</td>
+<td>0.6 TB</td>
+</tr>
+<tr>
+<td>48</td>
+<td>605,000</td>
+<td>6.8 TB</td>
+<td>0.9 TB</td>
+</tr>
+<tr>
+<td>72</td>
+<td>977,000</td>
+<td>9.7 TB</td>
+<td>1.1 TB</td>
+</tr>
+</tbody>
+</table></div>
+<p>These are the planner's upper estimates before any test run; each fire's real job is sized from its own measured speed.</p>
+<nav class="pager"><a class="prev" href="batch.html"><small>Previous</small>Run a sheet of fires</a><a class="next" href="status.html"><small>Next</small>Follow it and fix what stops</a></nav>
+<footer class="foot">Checked against the WRF 4.6.0 and WPS 4.6 source. Built from <code>src/sheet.md</code>.</footer>
+</article>
+</main>
+</div>
+<script>
+function toggleTheme(){var d=document.documentElement;var cur=d.getAttribute('data-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');var nx=cur==='dark'?'light':'dark';d.setAttribute('data-theme',nx);try{localStorage.setItem('theme',nx);}catch(e){}}
+</script>
+</body>
+</html>

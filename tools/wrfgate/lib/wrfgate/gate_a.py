@@ -31,8 +31,10 @@ def run(input_dir, record=None, out=None):
     g.facts.update(start=str(t1[0]), end=str(t1[-1]), times=len(t1), interval_s=steps)
     g.ok("A03_interval", len(steps) <= 1, f"{len(t1)} times every {int(steps[0]) if steps else 0} s",
          f"uneven or missing times: intervals {steps} s")
-    same = all([t for t, _ in files[d]] == t1 for d in doms)
-    g.ok("A04_times_all_domains", same, "every domain has the same times", "domains have different time lists")
+    # a nest only needs its first time: real.exe takes a nest's boundaries from its parent
+    same = all([t for t, _ in files[d]] in (t1, t1[:1]) for d in doms)
+    g.ok("A04_times_all_domains", same, "every nest has the outer domain's times, or just the first one",
+         "a nest has times that are neither all of the outer domain's nor just the first")
     if rec.get("start") and rec.get("end"):
         s, e = parse_time(rec["start"]), parse_time(rec["end"])
         g.ok("A05_window", t1[0] <= s and t1[-1] >= e, f"covers the recorded window {s} to {e}",

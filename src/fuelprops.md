@@ -29,7 +29,7 @@ The code map is fixed in the WRF source: only Anderson codes 1–13 and the 40 S
 
 ## As a variant run
 
-1. Copy the fire's spec: `cp -r /projects/academic/negarkhodoe/wrf/fires/FIRE/specs/campaign /projects/academic/negarkhodoe/wrf/people/$USER/work/FIRE_gr2load` (copies are writable; the original stays locked).
-2. Edit the copy's `namelist.fire`: change only the columns you mean to, and note them in a `README` beside it.
-3. `wrf-gate C FIRE <copy>` then `wrf-gate D FIRE <gate C folder>`; gate C's **C13** checks that `nfuelcats` covers code 204 if the map has it.
-4. After the run, compare `namelist.fire.output` in the run folder with the baseline's: it is what WRF actually used.
+1. Copy the lab's fuel table: `cp /projects/academic/negarkhodoe/wrf/pipeline/current/templates/namelist.fire.sb40 /projects/academic/negarkhodoe/wrf/people/$USER/work/namelist.fire.gr2load`
+2. Edit the copy: change only the columns you mean to, and note them in a `README` beside it.
+3. Plan a batch with it: `wrf-batch plan SHEET --name gr2load --set namelist_fire=/projects/academic/negarkhodoe/wrf/people/$USER/work/namelist.fire.gr2load`. Gate C's **C13** checks that `nfuelcats` covers code 204 if a fire's map has it.
+4. After the run, compare `namelist.fire.output` in a fire's `run/` folder with the baseline batch's: it is what WRF actually used.

@@ -1,8 +1,14 @@
-# wrfgate
+# wrfgate: batch runs of WRF-Fire on UB CCR, with checks
 
-The gating system for WRF-Fire runs on UB CCR. Manual: https://utkrshkmr.github.io/wrf-manual/docs/gates.html
-Worked example: https://utkrshkmr.github.io/wrf-manual/docs/example.html
+`wrf-batch` reads a sheet with one fire per row, plans every fire, and runs each as a chain of Slurm jobs
+(weather and maps, start files and a test run, the simulation) with gates A to E between them, a core-hour
+budget, and a status table. Manual: https://utkrshkmr.github.io/wrf-manual/docs/batch.html
 
-    bash install.sh                 # installs a read-only release under /projects/academic/negarkhodoe/wrf/pipeline
-    source /projects/academic/negarkhodoe/wrf/pipeline/current/setup.sh
-    wrf-me --name "Your Name" --email you@buffalo.edu
+    bash install.sh                      install this copy as a read-only release under $WRF_ROOT/pipeline
+    wrf-batch plan SHEET --name NAME     check the sheet, write the plan (runs nothing)
+    wrf-batch weather NAME               download the HRRR files the plan needs
+    wrf-batch submit NAME --budget N     start the fires
+    wrf-batch status NAME                where every fire is
+    bash tests/run_tests.sh              end-to-end test on a fake cluster (needs numpy and netCDF4)
+
+`bin/legacy/` holds the earlier one-fire-at-a-time commands; they are kept but not on the path.
