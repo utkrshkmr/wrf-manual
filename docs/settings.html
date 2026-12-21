@@ -62,8 +62,8 @@
 <nav class="toc"><b>On this page</b><ul><li><a href="#changing-a-setting">Changing a setting</a></li><li><a href="#the-ones-you-are-most-likely-to-change">The ones you are most likely to change</a></li><li><a href="#every-setting">Every setting</a></li><li><a href="#lab-wide-defaults">Lab-wide defaults</a></li><li><a href="#the-model-settings">The model settings</a></li></ul></nav>
 <h2 id="changing-a-setting">Changing a setting</h2>
 <p>For one batch, add <code>--set</code> to <code>plan</code>, once per setting. The plan is made again with it, and the batch remembers it:</p>
-<pre><code class="language-bash">wrf-batch plan /projects/academic/negarkhodoe/wrf/people/$USER/work/fires.xlsx --name myfires --set max_sim_hours=24
-wrf-batch plan /projects/academic/negarkhodoe/wrf/people/$USER/work/fires.xlsx --name myfires --set max_sim_hours=24 --set history_minutes=30
+<pre><code class="language-bash">wrf-batch plan myfires --set max_sim_hours=24
+wrf-batch plan myfires --set max_sim_hours=24 --set history_minutes=30
 </code></pre>
 <p>To see what a batch is using, and what every setting means:</p>
 <pre><code class="language-bash">wrf-batch settings myfires

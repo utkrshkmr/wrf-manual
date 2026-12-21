@@ -141,6 +141,21 @@ ok "River fires ran once weather arrived" "[ \$(st T1 RIVER_2021_11 status) = do
 ok "review fire runs when named"      "[ \$(st T1 JULIET_2024 status) = done ]"
 ok "blocked fire cannot be queued"    "wrf-batch submit T1 --only KILO_2024 2>&1 | grep -q 'blocked, not added'"
 
+echo "== 4b. a folder with the sheet in it is the batch; weather is locked"
+mkdir -p $WRF_ROOT/batches/drop1 && cp "$T/work/fires.csv" "$WRF_ROOT/batches/drop1/My fires.csv"
+wrf-batch plan drop1 $SET > "$T/work/d1.out" 2>&1
+ok "plan NAME finds the sheet in batches/NAME" "[ -f $WRF_ROOT/batches/drop1/plan.json ] && [ ! -e $WRF_ROOT/batches/drop1/sheet.csv ]"
+wrf-batch plan drop1 $SET > /dev/null 2>&1; ok "planning the folder again works (plan.csv is not taken for a sheet)" "[ $? -eq 0 ]"
+mkdir -p "$T/work/sub2" && cp "$T/work/fires.csv" "$T/work/sub2/x.csv" && wrf-batch plan "$T/work/sub2" $SET > /dev/null 2>&1
+ok "plan FOLDER elsewhere names the batch after the folder" "[ -f $WRF_ROOT/batches/sub2/plan.json ] && [ -f $WRF_ROOT/batches/sub2/sheet.csv ]"
+cp "$T/work/fires.csv" "$T/work/sub2/y.csv"; ok "two sheets in a folder -> refused" "wrf-batch plan $T/work/sub2 2>&1 | grep -q 'expected one sheet'"
+wrf-batch weather T1 --only ALPHA_2024 > "$T/work/wl.out" 2>&1
+W=$WRF_ROOT/inputs/weather/hrrr
+ok "weather files locked and listed" "[ \$(wc -l < $W/MANIFEST.sha256) -ge 10 ] && [ \$(find $W -name '*.grib2' -newer $T/work/fires.csv -perm -u+w | wc -l) -lt \$(find $W -name '*.grib2' | wc -l) ]"
+ok "verify passes on untouched files" "wrf-batch weather T1 --only ALPHA_2024 --verify | grep -q ' 0 changed'"
+F=$(find $W -name 'hrrr.t20z.wrfprsf00.grib2' -path '*20240710*'); chmod u+w $F; printf x | dd of=$F bs=1 seek=5 conv=notrunc 2>/dev/null
+ok "verify catches a changed file" "wrf-batch weather T1 --only ALPHA_2024 --verify | grep -q CHANGED"
+
 echo "== 5. budget, stop, lost follower"
 wrf-batch plan "$T/work/fires.csv" --name T2 $SET > /dev/null 2>&1
 B2=$WRF_ROOT/batches/T2

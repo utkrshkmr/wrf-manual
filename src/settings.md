@@ -9,8 +9,8 @@ lead: Every fire in a batch is planned with the same settings. The defaults are 
 For one batch, add `--set` to `plan`, once per setting. The plan is made again with it, and the batch remembers it:
 
 ```bash
-wrf-batch plan /projects/academic/negarkhodoe/wrf/people/$USER/work/fires.xlsx --name myfires --set max_sim_hours=24
-wrf-batch plan /projects/academic/negarkhodoe/wrf/people/$USER/work/fires.xlsx --name myfires --set max_sim_hours=24 --set history_minutes=30
+wrf-batch plan myfires --set max_sim_hours=24
+wrf-batch plan myfires --set max_sim_hours=24 --set history_minutes=30
 ```
 
 To see what a batch is using, and what every setting means:

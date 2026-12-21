@@ -8,25 +8,32 @@ lead: Four commands. The first two cost nothing and can be repeated as often as 
 
 - You have done [Set up](start.html) once.
 - Your sheet is an Excel file (`.xlsx`) or a `.csv` with one fire per row and a header row. It needs at least a name, the ignition latitude and longitude, and the ignition time. [What the sheet needs](sheet.html) lists every column.
-- The sheet is on CCR. Copy it into your work folder, for example with CCR's OnDemand file browser:
 
-```text
-/projects/academic/negarkhodoe/wrf/people/<your username>/work/
+## 0. Make a folder for the batch and put the sheet in it
+
+Every batch has its own folder, and the folder's name is the batch's name. Make a new one, with a name of letters, digits and underscores, and put the sheet in it (one sheet per folder; any file name):
+
+```bash
+mkdir /projects/academic/negarkhodoe/wrf/batches/myfires
 ```
+
+Upload the sheet into that folder, for example with CCR's OnDemand file browser. Everything the batch makes (the plan, the status, each fire's output) goes into the same folder.
 
 No sheet yet? There is a small one with the four fires the lab has run before:
 
-```text
-/projects/academic/negarkhodoe/wrf/pipeline/current/examples/lab_fires.csv
+```bash
+mkdir /projects/academic/negarkhodoe/wrf/batches/labfires
+cp /projects/academic/negarkhodoe/wrf/pipeline/current/examples/lab_fires.csv /projects/academic/negarkhodoe/wrf/batches/labfires/lab_fires.csv
 ```
 
 ## 1. Plan
 
 ```bash
-wrf-batch plan /projects/academic/negarkhodoe/wrf/people/$USER/work/fires.xlsx --name myfires
+wrf-batch plan myfires
 ```
 
-`--name` is what you will call this batch from now on. Nothing is run. It prints a summary like this:
+Nothing is run. It finds the sheet in the folder and prints a summary like this:
+
 
 ```text
 Batch myfires: 75 fires in the sheet
@@ -66,29 +73,38 @@ The same summary is saved as `PLAN.txt`, and the full plan, one line per fire, a
 To simulate fewer hours per fire, which is the biggest lever on cost, plan with a different limit:
 
 ```bash
-wrf-batch plan /projects/academic/negarkhodoe/wrf/people/$USER/work/fires.xlsx --name myfires --set max_sim_hours=24
+wrf-batch plan myfires --set max_sim_hours=24
 ```
 
 All such knobs are on the [Settings](settings.html) page.
 
-## 2. Get the weather
+## 2. Get the weather, and lock it
 
 ```bash
 wrf-batch weather myfires
 ```
 
-It downloads the hourly weather files (NOAA's HRRR archive) for every runnable fire. Files already there are skipped, so it can be stopped and started again. For a few fires it takes minutes. For a large sheet it takes hours, so start it inside `tmux`, which keeps it going if your connection drops:
+It downloads the hourly weather files (NOAA's HRRR archive) for every runnable fire, four at a time. It first says how many files and how many gigabytes, and how much room there is, and stops if there is not enough. Files already there are skipped, so it can be stopped and started again.
+
+Each file is made read-only as soon as it is complete, and its size and checksum are written to a list, so the weather every fire was run with can be proven unchanged later:
+
+```text
+/projects/academic/negarkhodoe/wrf/inputs/weather/hrrr/MANIFEST.sha256
+```
+
+For a few fires the download takes minutes. For a large sheet it takes hours, so start it inside `tmux`, which keeps it going if your connection drops:
 
 ```bash
 tmux new -s weather
 wrf-batch weather myfires
 ```
 
-Leave it with `Ctrl-b` then `d`, and come back with `tmux attach -t weather`. To see how much is left without downloading:
+Leave it with `Ctrl-b` then `d`, and come back with `tmux attach -t weather`.
 
-```bash
-wrf-batch weather myfires --check
-```
+| To | Type |
+| --- | --- |
+| see how much is left, without downloading | `wrf-batch weather myfires --check` |
+| check every file against the list of checksums | `wrf-batch weather myfires --verify` |
 
 A fire whose weather is not complete is not started; it waits and starts by itself once the files are there.
 
@@ -149,7 +165,7 @@ LONG_2024     X simulation                done     26950098  07-17 00:00  100% A
 
 | To | Type |
 | --- | --- |
-| check a sheet and see the cost | `wrf-batch plan SHEET --name NAME` |
+| check a sheet and see the cost | `wrf-batch plan NAME` (the sheet is in `batches/NAME/`) |
 | download weather | `wrf-batch weather NAME` |
 | start fires | `wrf-batch submit NAME --budget CORE_HOURS` |
 | start only some | add `--only FIRE1,FIRE2` |

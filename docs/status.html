@@ -252,7 +252,7 @@ wrf-batch stop myfires
 </code></pre>
 <p>The first cancels one fire's jobs. The second cancels every fire in the batch and empties its queue. Output written so far is kept, and <code>retry</code> continues a stopped simulation from its last saved state.</p>
 <h2 id="changing-the-sheet-after-some-fires-have-run">Changing the sheet after some fires have run</h2>
-<p>Run <code>plan</code> again with the same <code>--name</code>. Fires that have already started keep their plan and their results; rows that are new or changed are planned afresh. Then <code>submit</code> again: only fires not yet in the queue are added.</p>
+<p>Replace the sheet in the batch's folder and run <code>plan</code> again. Fires that have already started keep their plan and their results; rows that are new or changed are planned afresh. Then <code>submit</code> again: only fires not yet in the queue are added.</p>
 <h2 id="emails">Emails</h2>
 <p>The cluster emails you when a fire's simulation job ends or fails. The short preparation jobs do not send mail. Change it with <code>wrf-me --mail ALL</code>, <code>wrf-me --mail NONE</code> or <code>wrf-me --mail END,FAIL</code>.</p>
 <nav class="pager"><a class="prev" href="sheet.html"><small>Previous</small>What the sheet needs</a><a class="next" href="settings.html"><small>Next</small>Settings</a></nav>

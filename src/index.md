@@ -14,10 +14,11 @@ toc: no
 <a class="card" href="skill.html"><span class="k">Help</span><h3>AI chat helper</h3><p>Paste one block into any AI chat and it guides you, one command at a time.</p></a>
 </div>
 
-## The whole thing in four commands
+## The whole thing: a folder, a sheet, four commands
 
 ```bash
-wrf-batch plan /projects/academic/negarkhodoe/wrf/people/$USER/work/fires.xlsx --name myfires
+mkdir /projects/academic/negarkhodoe/wrf/batches/myfires
+wrf-batch plan myfires
 wrf-batch weather myfires
 wrf-batch submit myfires --budget 20000 --only CANYON_2025,LONG_2024
 wrf-batch status myfires
@@ -25,8 +26,8 @@ wrf-batch status myfires
 
 | Command | What it does | Does it use cluster time? |
 | --- | --- | --- |
-| `plan` | Reads the sheet, checks every row, sizes each fire's area and run, and prints what can run, what cannot and why, and the total cost | No |
-| `weather` | Downloads the weather files the plan needs | No (it runs where you type it) |
+| `plan` | Reads the sheet you put in the batch's folder, checks every row, sizes each fire's area and run, and prints what can run, what cannot and why, and the total cost | No |
+| `weather` | Downloads the weather files the plan needs and locks them | No (it runs where you type it) |
 | `submit` | Starts the fires. Each one then moves through its steps by itself | Yes, up to the budget you give |
 | `status` | One line per fire: where it is, how far the simulation has got, which checks passed, why it stopped | No |
 

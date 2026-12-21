@@ -94,7 +94,7 @@ The first cancels one fire's jobs. The second cancels every fire in the batch an
 
 ## Changing the sheet after some fires have run
 
-Run `plan` again with the same `--name`. Fires that have already started keep their plan and their results; rows that are new or changed are planned afresh. Then `submit` again: only fires not yet in the queue are added.
+Replace the sheet in the batch's folder and run `plan` again. Fires that have already started keep their plan and their results; rows that are new or changed are planned afresh. Then `submit` again: only fires not yet in the queue are added.
 
 ## Emails
 

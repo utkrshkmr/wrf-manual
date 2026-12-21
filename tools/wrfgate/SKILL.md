@@ -44,9 +44,15 @@ wrf-batch status
 
 If `wrf-me` says there is no profile: ask for their full name and email, then give `wrf-me --name "Full Name" --email them@buffalo.edu`.
 
-## Step 1: the sheet
+## Step 1: the folder and the sheet
 
-Ask where the sheet is on CCR (an `.xlsx` or `.csv`; it should be under `/projects/academic/negarkhodoe/wrf/people/$USER/work/`). If it is still on their laptop, tell them to upload it there with CCR's OnDemand file browser.
+Every batch is a folder under `/projects/academic/negarkhodoe/wrf/batches/`, named by the user (letters, digits, underscores), with exactly one sheet in it (`.xlsx` or `.csv`, any file name). The folder's name is the batch's NAME in every command.
+
+```bash
+mkdir /projects/academic/negarkhodoe/wrf/batches/NAME
+```
+
+Then the user uploads the sheet into that folder (CCR's OnDemand file browser, or `scp`). Ask for `ls -l /projects/academic/negarkhodoe/wrf/batches/NAME` to confirm it is there.
 
 Required columns (any of the names; capitals and underscores do not matter):
 
@@ -60,10 +66,8 @@ Recommended: end time (`Sim_End`, `End_Local`, `End_UTC`; default 24 h after ign
 
 ## Step 2: plan (costs nothing; repeat as often as needed)
 
-Ask what to call the batch (letters, digits, underscores).
-
 ```bash
-wrf-batch plan /projects/academic/negarkhodoe/wrf/people/$USER/work/SHEET.xlsx --name NAME
+wrf-batch plan NAME
 ```
 
 Read the output with the user:
@@ -78,7 +82,7 @@ Read the output with the user:
 - **compute**: the core-hour estimate. **output** and **weather**: disk space needed.
 - **cut short**: fires limited to `max_sim_hours` (72) after ignition. If the user wants shorter runs, plan again with `--set max_sim_hours=24`; this is the biggest lever on cost.
 
-After a sheet or setting change, run `plan` again with the same `--name`.
+After a sheet or setting change, run `plan NAME` again.
 
 ## Step 3: weather
 
@@ -93,7 +97,7 @@ tmux new -s weather
 wrf-batch weather NAME
 ```
 
-(`Ctrl-b` then `d` to leave it running; `tmux attach -t weather` to return.) It can be run again at any time; files already there are skipped. Hours it reports as not available can be retried later.
+(`Ctrl-b` then `d` to leave it running; `tmux attach -t weather` to return.) It can be run again at any time; files already there are skipped. Each file is made read-only and listed with its checksum in `inputs/weather/hrrr/MANIFEST.sha256`; `wrf-batch weather NAME --verify` checks them. Hours it reports as not available can be retried later.
 
 ## Step 4: submit a pilot, then the rest
 

@@ -266,11 +266,33 @@ def namelist_input(e, cfg, start=None, restart=False, run_minutes=None, history=
 
 
 # ---------------------------------------------------------------- plan
+OURS = ("plan.csv",)
+
+
+def find_sheet(arg):
+    """The sheet and the batch name from what the user gave: a batch name or a folder (the one sheet in it; the
+    folder's name is the batch's name), or a sheet file."""
+    folder = arg if os.path.isdir(arg) else (bdir(arg) if os.sep not in arg and os.path.isdir(bdir(arg)) else None)
+    if folder is None:
+        if not os.path.isfile(arg):
+            raise SystemExit(f"no such file or folder: {arg}\n(make a folder {os.path.join(ROOT, 'batches')}/NAME, put the sheet in it, then: wrf-batch plan NAME)")
+        return arg, None
+    folder = os.path.abspath(folder)
+    c = sorted(f for f in os.listdir(folder) if f.lower().endswith((".xlsx", ".xlsm", ".csv")) and f not in OURS
+               and not f.startswith(("~$", ".", "sheet.")))
+    if not c and any(f.startswith("sheet.") for f in os.listdir(folder)):
+        c = sorted(f for f in os.listdir(folder) if f.startswith("sheet."))
+    if len(c) != 1:
+        raise SystemExit(f"{folder}: expected one sheet (.xlsx or .csv) in the folder, found {len(c)}" + (": " + ", ".join(c) if c else ""))
+    return os.path.join(folder, c[0]), os.path.basename(folder)
+
+
 def cmd_plan(a):
-    if not os.path.isfile(a.sheet):
-        raise SystemExit(f"no such file: {a.sheet}")
+    a.sheet, from_folder = find_sheet(a.sheet)
     rows, found, unknown = sheet.read(a.sheet)
-    name = a.name or re.sub(r"[^A-Za-z0-9_]+", "_", os.path.splitext(os.path.basename(a.sheet))[0]).strip("_")
+    name = a.name or from_folder or re.sub(r"[^A-Za-z0-9_]+", "_", os.path.splitext(os.path.basename(a.sheet))[0]).strip("_")
+    if not re.match(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$", name):
+        raise SystemExit(f"batch name '{name}': use letters, digits, _ . - only (rename the folder)")
     # lab-wide settings, then this batch's own from an earlier plan (so they stick), then --conf and --set
     cfg = planner.load_conf(os.path.join(ROOT, "batch.conf"), os.path.join(bdir(name), "batch.conf"), a.conf)
     for kv in a.set or []:
@@ -318,7 +340,8 @@ def cmd_plan(a):
                 columns_used=found, columns_ignored=unknown)
     os.makedirs(bdir(name), exist_ok=True)
     log("batch_plan", batch=name, sheet=a.sheet, sha256=meta["sheet_sha256"][:16], fires=len(fires))
-    shutil.copy2(a.sheet, os.path.join(bdir(name), "sheet" + os.path.splitext(a.sheet)[1]))
+    if os.path.dirname(os.path.abspath(a.sheet)) != os.path.abspath(bdir(name)):
+        shutil.copy2(a.sheet, os.path.join(bdir(name), "sheet" + os.path.splitext(a.sheet)[1]))
     save_plan(name, cfg, fires, meta)
     with open(os.path.join(bdir(name), "batch.conf"), "w") as f:
         f.write(f"# Settings this plan was made with ({now()}). To change one: wrf-batch plan SHEET --name {name} --set key=value\n"
@@ -382,30 +405,107 @@ def _count(it):
 
 
 # ---------------------------------------------------------------- weather
+def lock_weather(wdir, paths, log=say):
+    """Make weather files read-only and record each one's size and SHA-256 in MANIFEST.sha256 (once per file)."""
+    man = os.path.join(wdir, "MANIFEST.sha256")
+    os.makedirs(wdir, exist_ok=True)
+    with Lock(os.path.join(wdir, ".manifest.lock")):
+        have = {}
+        if os.path.exists(man):
+            for line in open(man):
+                p_ = line.rstrip("\n").split("  ", 2)
+                if len(p_) == 3:
+                    have[p_[2]] = (p_[0], int(p_[1]))
+        n = 0
+        with open(man, "a") as f:
+            for p in sorted(paths):
+                rel = os.path.relpath(p, wdir)
+                if rel in have:
+                    continue
+                f.write(f"{sha256_file(p)}  {os.path.getsize(p)}  {rel}\n"); f.flush()
+                n += 1
+                try:
+                    os.chmod(p, 0o444)
+                except OSError:
+                    pass                      # someone else's file: recorded, left as it is
+    return n
+
+
+def verify_weather(wdir, paths):
+    """Files whose size or checksum no longer matches the manifest, and files not in it."""
+    man, have = os.path.join(wdir, "MANIFEST.sha256"), {}
+    if os.path.exists(man):
+        for line in open(man):
+            p_ = line.rstrip("\n").split("  ", 2)
+            if len(p_) == 3:
+                have[p_[2]] = (p_[0], int(p_[1]))
+    changed, unlisted = [], []
+    for p in sorted(paths):
+        rel = os.path.relpath(p, wdir)
+        if rel not in have:
+            unlisted.append(rel)
+        elif os.path.getsize(p) != have[rel][1] or sha256_file(p) != have[rel][0]:
+            changed.append(rel)
+    return changed, unlisted
+
+
 def cmd_weather(a):
+    from concurrent.futures import ThreadPoolExecutor
     cfg, fires = load_plan(a.name)
     only = set(a.only.split(",")) if a.only else None
     wdir = planner.root_path(cfg["weather_dir"])
-    need = set()
+    need, hours_all = set(), set()
     for e in fires:
         if e["status"] == "blocked" or (only and e["id"] not in only):
             continue
         need.update(hrrr.missing(wdir, e["start"], e["end"]))
+        hours_all.update(hrrr.hours(e["start"], e["end"]))
     need = sorted(need)
-    say(f"{len(need)} hourly weather files to download into {wdir} (about {len(need) * 0.4:.0f} GB)")
-    if a.check or not need:
+    present = [hrrr.find(wdir, t_)[0] for t_ in sorted(hours_all)]
+    present = [p for p in present if p]
+    os.makedirs(wdir, exist_ok=True)
+    free = shutil.disk_usage(wdir).free / 1e9
+    say(f"{len(hours_all)} hourly weather files needed; {len(present)} here, {len(need)} to download into {wdir} "
+        f"(about {len(need) * 0.4:.0f} GB; {free:,.0f} GB free there)")
+    if a.verify:
+        changed, unlisted = verify_weather(wdir, present)
+        say(f"checked {len(present)} files against the manifest: {len(changed)} changed, {len(unlisted)} not locked yet")
+        for c in changed[:40]:
+            say("  CHANGED  " + c)
+        if changed:
+            raise SystemExit(2)
         return
-    log("batch_weather", batch=a.name, files=len(need))
-    bad = []
-    for k, t in enumerate(need, 1):
-        say(f"  [{k}/{len(need)}] {t:%Y-%m-%d %H}:00 UTC")
-        if hrrr.fetch(wdir, t, log=say)[0] is None:
-            bad.append(t); say("     not available")
-    say(f"done: {len(need) - len(bad)} downloaded, {len(bad)} not available")
+    if a.check:
+        return
+    if need and free < len(need) * 0.45 + 20 and not a.force:
+        raise SystemExit(f"not enough room: about {len(need) * 0.45:.0f} GB needed, {free:,.0f} GB free. Free some space, "
+                         f"plan fewer hours (--set max_sim_hours=24), or add --force")
+    log("batch_weather", batch=a.name, files=len(need), only=a.only or "")
+    bad, done = [], [0]
+    mu = threading.Lock()
+
+    def one(t_):
+        p, lead = hrrr.fetch(wdir, t_, log=say)
+        with mu:
+            done[0] += 1
+            say(f"  [{done[0]}/{len(need)}] {t_:%Y-%m-%d %H}:00 UTC  " + ("ok" if p else "NOT AVAILABLE"))
+        if p:
+            lock_weather(wdir, [p])
+        else:
+            with mu:
+                bad.append(t_)
+    if need:
+        with ThreadPoolExecutor(max_workers=max(1, int(a.jobs))) as ex:
+            list(ex.map(one, need))
+    n = lock_weather(wdir, present)
+    say(f"done: {len(need) - len(bad)} downloaded, {len(bad)} not available; every file here is read-only and listed with its checksum in "
+        f"{os.path.join(wdir, 'MANIFEST.sha256')}" + (f" ({n} earlier files added)" if n else ""))
     if bad:
-        say("not available: " + ", ".join(f"{t:%Y-%m-%d %H}" for t in bad[:40]) + (" ..." if len(bad) > 40 else ""))
+        bad.sort()
+        say("not available: " + ", ".join(f"{t_:%Y-%m-%d %H}" for t_ in bad[:40]) + (" ..." if len(bad) > 40 else ""))
         say("run the same command again later; fires that still miss weather are not started")
         raise SystemExit(2)
+    pump(a.name) if budget(a.name).get("queue") else None
 
 
 # ---------------------------------------------------------------- Slurm jobs
@@ -1106,6 +1206,7 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("plan"); p.add_argument("sheet"); p.add_argument("--name"); p.add_argument("--conf"); p.add_argument("--set", action="append")
     p = sub.add_parser("weather"); p.add_argument("name"); p.add_argument("--only"); p.add_argument("--check", action="store_true")
+    p.add_argument("--verify", action="store_true"); p.add_argument("--force", action="store_true"); p.add_argument("--jobs", type=int, default=4)
     p = sub.add_parser("submit"); p.add_argument("name"); p.add_argument("--budget", type=float); p.add_argument("--only")
     p.add_argument("--include-review", action="store_true"); p.add_argument("--max-active", type=int); p.add_argument("--dry-run", action="store_true")
     p = sub.add_parser("status"); p.add_argument("name", nargs="?")

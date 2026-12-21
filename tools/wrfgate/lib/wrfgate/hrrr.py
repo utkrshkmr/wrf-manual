@@ -40,6 +40,8 @@ def fetch(root, valid, log=print, run=subprocess.run):
         c = valid - _dt.timedelta(hours=lead)
         dest = path(root, valid, lead)
         os.makedirs(os.path.dirname(dest), exist_ok=True)
+        if os.path.exists(dest) and os.path.getsize(dest) > 10_000_000:
+            return dest, lead
         r = run(["curl", "-fsS", "--retry", "3", "--retry-delay", "5", "-o", dest + ".part", URL.format(c=c, f=lead)], capture_output=True, text=True)
         if r.returncode == 0 and os.path.exists(dest + ".part") and os.path.getsize(dest + ".part") > 10_000_000:
             os.replace(dest + ".part", dest)

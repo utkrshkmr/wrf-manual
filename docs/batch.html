@@ -59,22 +59,25 @@
 <p class="kicker">Step 2</p>
 <h1>Run a sheet of fires</h1>
 <p class="lead">Four commands. The first two cost nothing and can be repeated as often as you like; the third starts the runs; the fourth shows where every fire is.</p>
-<nav class="toc"><b>On this page</b><ul><li><a href="#before-you-start">Before you start</a></li><li><a href="#1-plan">1. Plan</a></li><li><a href="#2-get-the-weather">2. Get the weather</a></li><li><a href="#3-submit">3. Submit</a></li><li><a href="#4-follow-it">4. Follow it</a></li><li><a href="#where-the-results-are">Where the results are</a></li><li><a href="#all-the-commands">All the commands</a></li></ul></nav>
+<nav class="toc"><b>On this page</b><ul><li><a href="#before-you-start">Before you start</a></li><li><a href="#0-make-a-folder-for-the-batch-and-put-the-sheet-in-it">0. Make a folder for the batch and put the sheet in it</a></li><li><a href="#1-plan">1. Plan</a></li><li><a href="#2-get-the-weather-and-lock-it">2. Get the weather, and lock it</a></li><li><a href="#3-submit">3. Submit</a></li><li><a href="#4-follow-it">4. Follow it</a></li><li><a href="#where-the-results-are">Where the results are</a></li><li><a href="#all-the-commands">All the commands</a></li></ul></nav>
 <h2 id="before-you-start">Before you start</h2>
 <ul>
 <li>You have done <a href="start.html">Set up</a> once.</li>
 <li>Your sheet is an Excel file (<code>.xlsx</code>) or a <code>.csv</code> with one fire per row and a header row. It needs at least a name, the ignition latitude and longitude, and the ignition time. <a href="sheet.html">What the sheet needs</a> lists every column.</li>
-<li>The sheet is on CCR. Copy it into your work folder, for example with CCR's OnDemand file browser:</li>
 </ul>
-<pre><code class="language-text">/projects/academic/negarkhodoe/wrf/people/&lt;your username&gt;/work/
+<h2 id="0-make-a-folder-for-the-batch-and-put-the-sheet-in-it">0. Make a folder for the batch and put the sheet in it</h2>
+<p>Every batch has its own folder, and the folder's name is the batch's name. Make a new one, with a name of letters, digits and underscores, and put the sheet in it (one sheet per folder; any file name):</p>
+<pre><code class="language-bash">mkdir /projects/academic/negarkhodoe/wrf/batches/myfires
 </code></pre>
+<p>Upload the sheet into that folder, for example with CCR's OnDemand file browser. Everything the batch makes (the plan, the status, each fire's output) goes into the same folder.</p>
 <p>No sheet yet? There is a small one with the four fires the lab has run before:</p>
-<pre><code class="language-text">/projects/academic/negarkhodoe/wrf/pipeline/current/examples/lab_fires.csv
+<pre><code class="language-bash">mkdir /projects/academic/negarkhodoe/wrf/batches/labfires
+cp /projects/academic/negarkhodoe/wrf/pipeline/current/examples/lab_fires.csv /projects/academic/negarkhodoe/wrf/batches/labfires/lab_fires.csv
 </code></pre>
 <h2 id="1-plan">1. Plan</h2>
-<pre><code class="language-bash">wrf-batch plan /projects/academic/negarkhodoe/wrf/people/$USER/work/fires.xlsx --name myfires
+<pre><code class="language-bash">wrf-batch plan myfires
 </code></pre>
-<p><code>--name</code> is what you will call this batch from now on. Nothing is run. It prints a summary like this:</p>
+<p>Nothing is run. It finds the sheet in the folder and prints a summary like this:</p>
 <pre><code class="language-text">Batch myfires: 75 fires in the sheet
 
   ready     61   can be submitted
@@ -106,19 +109,39 @@ Review:
 /projects/academic/negarkhodoe/wrf/batches/myfires/plan.csv
 </code></pre>
 <p>To simulate fewer hours per fire, which is the biggest lever on cost, plan with a different limit:</p>
-<pre><code class="language-bash">wrf-batch plan /projects/academic/negarkhodoe/wrf/people/$USER/work/fires.xlsx --name myfires --set max_sim_hours=24
+<pre><code class="language-bash">wrf-batch plan myfires --set max_sim_hours=24
 </code></pre>
 <p>All such knobs are on the <a href="settings.html">Settings</a> page.</p>
-<h2 id="2-get-the-weather">2. Get the weather</h2>
+<h2 id="2-get-the-weather-and-lock-it">2. Get the weather, and lock it</h2>
 <pre><code class="language-bash">wrf-batch weather myfires
 </code></pre>
-<p>It downloads the hourly weather files (NOAA's HRRR archive) for every runnable fire. Files already there are skipped, so it can be stopped and started again. For a few fires it takes minutes. For a large sheet it takes hours, so start it inside <code>tmux</code>, which keeps it going if your connection drops:</p>
+<p>It downloads the hourly weather files (NOAA's HRRR archive) for every runnable fire, four at a time. It first says how many files and how many gigabytes, and how much room there is, and stops if there is not enough. Files already there are skipped, so it can be stopped and started again.</p>
+<p>Each file is made read-only as soon as it is complete, and its size and checksum are written to a list, so the weather every fire was run with can be proven unchanged later:</p>
+<pre><code class="language-text">/projects/academic/negarkhodoe/wrf/inputs/weather/hrrr/MANIFEST.sha256
+</code></pre>
+<p>For a few fires the download takes minutes. For a large sheet it takes hours, so start it inside <code>tmux</code>, which keeps it going if your connection drops:</p>
 <pre><code class="language-bash">tmux new -s weather
 wrf-batch weather myfires
 </code></pre>
-<p>Leave it with <code>Ctrl-b</code> then <code>d</code>, and come back with <code>tmux attach -t weather</code>. To see how much is left without downloading:</p>
-<pre><code class="language-bash">wrf-batch weather myfires --check
-</code></pre>
+<p>Leave it with <code>Ctrl-b</code> then <code>d</code>, and come back with <code>tmux attach -t weather</code>.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>To</th>
+<th>Type</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>see how much is left, without downloading</td>
+<td><code>wrf-batch weather myfires --check</code></td>
+</tr>
+<tr>
+<td>check every file against the list of checksums</td>
+<td><code>wrf-batch weather myfires --verify</code></td>
+</tr>
+</tbody>
+</table></div>
 <p>A fire whose weather is not complete is not started; it waits and starts by itself once the files are there.</p>
 <h2 id="3-submit">3. Submit</h2>
 <p>Start with two or three fires, to see the whole chain work before spending on the rest:</p>
@@ -166,7 +189,7 @@ LONG_2024     X simulation                done     26950098  07-17 00:00  100% A
 <tbody>
 <tr>
 <td>check a sheet and see the cost</td>
-<td><code>wrf-batch plan SHEET --name NAME</code></td>
+<td><code>wrf-batch plan NAME</code> (the sheet is in <code>batches/NAME/</code>)</td>
 </tr>
 <tr>
 <td>download weather</td>

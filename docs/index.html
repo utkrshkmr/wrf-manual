@@ -69,8 +69,9 @@
 <a class="card" href="skill.html"><span class="k">Help</span><h3 id="ai-chat-helper">AI chat helper</h3><p>Paste one block into any AI chat and it guides you, one command at a time.</p></a>
 </div>
 
-<h2 id="the-whole-thing-in-four-commands">The whole thing in four commands</h2>
-<pre><code class="language-bash">wrf-batch plan /projects/academic/negarkhodoe/wrf/people/$USER/work/fires.xlsx --name myfires
+<h2 id="the-whole-thing-a-folder-a-sheet-four-commands">The whole thing: a folder, a sheet, four commands</h2>
+<pre><code class="language-bash">mkdir /projects/academic/negarkhodoe/wrf/batches/myfires
+wrf-batch plan myfires
 wrf-batch weather myfires
 wrf-batch submit myfires --budget 20000 --only CANYON_2025,LONG_2024
 wrf-batch status myfires
@@ -86,12 +87,12 @@ wrf-batch status myfires
 <tbody>
 <tr>
 <td><code>plan</code></td>
-<td>Reads the sheet, checks every row, sizes each fire's area and run, and prints what can run, what cannot and why, and the total cost</td>
+<td>Reads the sheet you put in the batch's folder, checks every row, sizes each fire's area and run, and prints what can run, what cannot and why, and the total cost</td>
 <td>No</td>
 </tr>
 <tr>
 <td><code>weather</code></td>
-<td>Downloads the weather files the plan needs</td>
+<td>Downloads the weather files the plan needs and locks them</td>
 <td>No (it runs where you type it)</td>
 </tr>
 <tr>
