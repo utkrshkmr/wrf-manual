@@ -944,6 +944,10 @@ def job_wps(a):
         for lg in ("ungrib.log", "metgrid.log"):
             shutil.copy2(os.path.join(tmp, lg), os.path.join(wps, lg))
     shutil.rmtree(tmp, ignore_errors=True)
+    nofuel = fill_no_data(os.path.join(inp, f"met_em.d02.{times[0]:%Y-%m-%d_%H:%M:%S}.nc"))
+    if nofuel:
+        say(f"== {nofuel[0]} of {nofuel[1]} fire cells had no fuel data (code 0) and were set to 99, bare ground that cannot burn")
+        log("batch_fuel_filled", batch=a.name, fire=a.id, cells=nofuel[0], of=nofuel[1])
     with open(os.path.join(inp, "MANIFEST.txt"), "w") as f:
         f.write(f"fire: {a.id}\nbatch: {a.name}\nmade: {now()}\nrelease: {RELEASE}\nfiles:\n")
         for m in sorted(glob.glob(os.path.join(inp, "met_em.d0*.nc"))):
@@ -968,6 +972,31 @@ def job_wps(a):
         n = prune_weather(a.name, a.id, cfg, fires)
         say(f"== inputs made and checked; {n} weather files no longer needed were removed")
     return 8 if "FAIL" in (ra, rb) else 0
+
+
+def fill_no_data(path, limit=0.01):
+    """Fire cells where the fuel map has no data come out of geogrid as code 0, which is not a fuel code: WRF's lookup
+    for it is undefined. Up to `limit` of the mesh, set them to 99 (bare ground, cannot burn) and say so; more than that
+    is left alone for gate A to fail, because it means the map does not cover the fire. Returns (changed, cells) or None."""
+    import numpy as np
+    from netCDF4 import Dataset
+    if not os.path.exists(path):
+        return None
+    with Dataset(path, "r+") as nc:
+        if "NFUEL_CAT" not in nc.variables:
+            return None
+        sr = int(getattr(nc, "sr_x", 1))
+        ny, nx = nc.dimensions["south_north"].size * sr, nc.dimensions["west_east"].size * sr
+        v = nc["NFUEL_CAT"]
+        a = np.asarray(v[0])
+        zero = a[:ny, :nx] == 0
+        n = int(zero.sum())
+        if n == 0 or n > limit * ny * nx:
+            return None
+        a[:ny, :nx][zero] = 99
+        v[0] = a
+        nc.setncattr("wrfbatch_fuel_code_0_set_to_99", n)
+    return n, ny * nx
 
 
 def prune_weather(name, fid, cfg, fires, keep_for=None):

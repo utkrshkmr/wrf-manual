@@ -107,6 +107,7 @@ wrf-batch status T1 > "$T/work/status1.out" 2>&1
 
 echo "== 3. outcomes"
 ok "Alpha done, all gates"            "[ \$(st T1 ALPHA_2024 status) = done ] && [ \$(gate T1 ALPHA_2024 A) != FAIL ] && [ \$(gate T1 ALPHA_2024 B) != FAIL ] && [ \$(gate T1 ALPHA_2024 C) != FAIL ] && [ \$(gate T1 ALPHA_2024 D) != FAIL ] && [ \$(gate T1 ALPHA_2024 E) = PASS ]"
+ok "cells without fuel data set to 99 and recorded" "grep -q 'had no fuel data' $B/fires/ALPHA_2024/logs/W_*[0-9].out && grep -q batch_fuel_filled $WRF_ROOT/ledger/commands.jsonl"
 ok "Alpha ran in one job"             "[ \$(st T1 ALPHA_2024 segment) -eq 1 ]"
 ok "Alpha used the forecast file for the missing hour" "[ \$(ls $B/fires/ALPHA_2024/inputs/met_em.d01.* | wc -l) -eq 10 ] && [ \$(ls $B/fires/ALPHA_2024/inputs/met_em.d02.* | wc -l) -eq 1 ]"
 ok "inputs locked read-only"          "[ ! -w $B/fires/ALPHA_2024/inputs/MANIFEST.txt ] || [ \$(id -u) -eq 0 ]"

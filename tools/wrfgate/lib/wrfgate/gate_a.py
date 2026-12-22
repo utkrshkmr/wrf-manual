@@ -87,12 +87,19 @@ def run(input_dir, record=None, out=None):
     g.facts.update(fire_domain=fd, sr=sr)
     p0 = files[fd][0][1]
     a0 = attrs(p0)
-    g.ok("A12_fuel_flag", int(a0.get("FLAG_NFUEL_CAT", 0)) == 1, "NFUEL_CAT filled (FLAG_NFUEL_CAT = 1)",
-         "FLAG_NFUEL_CAT is not 1: no fuel map")
-    g.ok("A13_terrain_flag", int(a0.get("FLAG_ZSF", 0)) == 1, "fine fire terrain ZSF filled (FLAG_ZSF = 1)",
-         "no ZSF: the fire would see flat ground (WRF 4.6 does not fill fire terrain from the atmosphere); add the terrain layer in geogrid")
+    # The fields themselves are what WRF reads (registry.fire: nfuel_cat and zsf are plain inputs). The FLAG_ attributes
+    # are only written when GEOGRID.TBL asks for them (flag_in_output), so their absence means nothing.
     lat, lon, shape = fire_mesh_latlon(p0, sr)
     fuel = fire_field(p0, "NFUEL_CAT", shape)
+    zchk = fire_field(p0, "ZSF", shape)
+    has_fuel = fuel is not None and fuel.shape == tuple(shape) and bool((fuel > 0).any())
+    has_zsf = zchk is not None and zchk.shape == tuple(shape) and bool(np.isfinite(zchk).all()) and float(np.ptp(zchk)) > 0
+    g.ok("A12_fuel_flag", has_fuel, f"fuel map NFUEL_CAT present on the {shape[1]} x {shape[0]} fire mesh",
+         "no fuel map: NFUEL_CAT is missing from the fire domain's input, or is all zero")
+    g.ok("A13_terrain_flag", has_zsf, "fine fire terrain ZSF present on the fire mesh",
+         "no ZSF, or it is flat: the fire would see flat ground (WRF 4.6 does not fill fire terrain from the atmosphere); add the terrain layer in geogrid")
+    if not has_fuel:
+        return g.write(out or input_dir)
     codes, counts = np.unique(fuel.astype(int), return_counts=True)
     g.facts["fuel_codes"] = {int(c): int(n) for c, n in zip(codes, counts)}
     invalid = {int(c): int(n) for c, n in zip(codes, counts) if int(c) not in VALID_FUEL}
@@ -104,7 +111,7 @@ def run(input_dir, record=None, out=None):
     if 204 in g.facts["fuel_codes"]:
         g.check("A16_code_204", "WARN", f"code 204 (SB4) in {g.facts['fuel_codes'][204]} cells: namelist.fire must set nfuelcats = 54 (gate C checks it)")
     zsf = fire_field(p0, "ZSF", shape)
-    if zsf is not None and int(a0.get("FLAG_ZSF", 0)) == 1:
+    if has_zsf:
         with Dataset(p0) as nc:
             hgt = np.asarray(nc["HGT_M"][0], float)
         z_ok = np.isfinite(zsf).all() and zsf.min() > -100 and zsf.max() < 4500

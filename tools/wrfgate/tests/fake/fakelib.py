@@ -69,7 +69,7 @@ def write_met_em(t, d, time, outdir="."):
                      "MAP_PROJ": 1, "TRUELAT1": float(vals(t, "truelat1")[0]), "TRUELAT2": float(vals(t, "truelat2")[0]), "STAND_LON": float(vals(t, "stand_lon")[0]),
                      "sr_x": max(sr, 1), "sr_y": max(sr, 1), "parent_grid_ratio": vals(t, "parent_grid_ratio", int)[d - 1],
                      "i_parent_start": vals(t, "i_parent_start", int)[d - 1], "j_parent_start": vals(t, "j_parent_start", int)[d - 1],
-                     "NUM_METGRID_LEVELS": 41, "FLAG_NFUEL_CAT": int(sr > 1), "FLAG_ZSF": int(sr > 1)}.items():
+                     "NUM_METGRID_LEVELS": 41}.items():      # no FLAG_NFUEL_CAT / FLAG_ZSF: the lab's GEOGRID.TBL does not ask for them
             nc.setncattr(k, v)
         nc.createDimension("Time", 1); nc.createDimension("south_north", ny); nc.createDimension("west_east", nx)
         nc.createDimension("num_metgrid_levels", 3); nc.createDimension("z-dimension0021", 21)
@@ -81,6 +81,7 @@ def write_met_em(t, d, time, outdir="."):
             zsf = np.nan_to_num(WPSLayer(L["ZSF"]).sample(fla, flo), nan=0.0)
             if os.environ.get("FAKE_NO_FUEL"):
                 fuel[:] = 0
+            fuel[0, :5] = 0                      # a few cells without data, as real geogrid output has
             nc.createDimension("south_north_subgrid", (ny + 1) * sr); nc.createDimension("west_east_subgrid", (nx + 1) * sr)
             for nm, a in (("NFUEL_CAT", fuel), ("ZSF", zsf)):
                 v = nc.createVariable(nm, "f4", ("Time", "south_north_subgrid", "west_east_subgrid"))

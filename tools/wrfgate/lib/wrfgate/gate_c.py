@@ -74,7 +74,13 @@ def run(run_dir, input_dir, record, out=None):
     g.ok("C08_ifire", col(nl, "ifire", i, "0") == "2", f"ifire = 2 on d{fd:02d}", f"ifire is {col(nl, 'ifire', i, '0')} on the fire domain d{fd:02d}")
     g.ok("C09_fuel_read", col(nl, "fire_fuel_read", i, "-1") == "-1", "fire_fuel_read = -1: fuel map from the inputs",
          f"fire_fuel_read = {col(nl, 'fire_fuel_read', i)}: the input fuel map is ignored", warn_only=True)
-    zflag = int(attrs(files[fd][0][1]).get("FLAG_ZSF", 0))
+    try:
+        from netCDF4 import Dataset as _D
+        import numpy as _n
+        with _D(files[fd][0][1]) as _m:
+            zflag = int("ZSF" in _m.variables and float(_n.ptp(_n.asarray(_m["ZSF"][0]))) > 0)
+    except Exception:
+        zflag = 0
     g.ok("C10_fire_terrain", zflag == 1, "fire terrain ZSF and its slopes come from the inputs",
          "the inputs have no ZSF: WRF 4.6 then runs the fire on flat ground (fire_topo_from_atm has no effect in 4.6)")
     try:
