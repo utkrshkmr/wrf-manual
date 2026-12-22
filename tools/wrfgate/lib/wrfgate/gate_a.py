@@ -136,9 +136,22 @@ def run(input_dir, record=None, out=None):
             need = float(rec.get("min_edge_km", 2))
             g.ok("A20_ignition_margin", edge_km >= need, f"at least {need} km of room to every edge",
                  f"only {edge_km:.1f} km to the nearest edge (record asks for {need} km)", warn_only=True)
+            # WRF lights every fire-mesh cell within the ignition radius, so what matters is whether fuel lies inside that
+            # circle, not whether the single centre cell (often a road or a house, code 91) can burn.
             code = int(fuel[j, i])
-            g.ok("A21_ignition_fuel", code not in NONBURN and code in VALID_FUEL, f"ignition cell fuel code {code} is burnable",
-                 f"ignition cell fuel code {code} is not burnable")
+            rad_m = float(rec.get("ignition_radius_m", 100))
+            near = np.sqrt(d2) * 111200.0 <= rad_m
+            fz = fuel[near].astype(int)
+            nb = int((np.isin(fz, list(VALID_FUEL)) & ~np.isin(fz, list(NONBURN))).sum())
+            g.facts.update(ignition_fuel_code=code, ignition_cells=int(near.sum()), ignition_burnable_cells=nb)
+            centre_ok = code not in NONBURN and code in VALID_FUEL
+            if nb == 0:
+                g.check("A21_ignition_fuel", "FAIL", f"no burnable fuel within {rad_m:.0f} m of the ignition point (centre cell code {code}): the fire could not start")
+            elif not centre_ok or nb < 0.25 * near.sum():
+                g.check("A21_ignition_fuel", "WARN", f"ignition point is on code {code}" + (" (cannot burn)" if not centre_ok else "") +
+                        f"; {nb} of {int(near.sum())} cells within {rad_m:.0f} m can burn, so the fire starts in those")
+            else:
+                g.check("A21_ignition_fuel", "PASS", f"ignition cell fuel code {code} is burnable; {nb} of {int(near.sum())} cells within {rad_m:.0f} m can burn")
     return g.write(out or input_dir)
 
 

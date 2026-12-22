@@ -891,7 +891,15 @@ def job_wps(a):
     wdir = planner.root_path(cfg["weather_dir"])
     times = list(hrrr.hours(e["start"], e["end"]))
     files = {t: hrrr.find(wdir, t)[0] for t in times}
-    miss = [t for t, p in files.items() if p is None]
+    have = set()                                   # hours in six-hour pieces that are already complete
+    for c0 in range(0, len(times), 6):
+        part = times[c0:c0 + 6]
+        if all(os.path.exists(os.path.join(inp, f"met_em.d01.{t:%Y-%m-%d_%H:%M:%S}.nc")) for t in part) and \
+           (c0 > 0 or os.path.exists(os.path.join(inp, f"met_em.d02.{times[0]:%Y-%m-%d_%H:%M:%S}.nc"))):
+            have.update(part)
+    if have:
+        say(f"== {len(have)} of {len(times)} hours of model input are already made; weather is fetched only for the rest")
+    miss = [t for t, p in files.items() if p is None and t not in have]
     if miss and not int(cfg["keep_weather"]):
         from concurrent.futures import ThreadPoolExecutor
         say(f"== downloading {len(miss)} hourly weather files")
@@ -903,7 +911,7 @@ def job_wps(a):
         with ThreadPoolExecutor(max_workers=4) as ex:
             list(ex.map(one, miss))
         files = {t: hrrr.find(wdir, t)[0] for t in times}
-        miss = [t for t, p in files.items() if p is None]
+        miss = [t for t, p in files.items() if p is None and t not in have]
         if miss:
             _fail_note(d, f"weather could not be downloaded for {len(miss)} hours (first {miss[0]:%Y-%m-%d %H}:00) from the node this job ran on; "
                           f"on a login node run: wrf-batch weather {a.name} --only {a.id}   then: wrf-batch retry {a.name} {a.id}")
@@ -976,10 +984,10 @@ def job_wps(a):
     return 8 if "FAIL" in (ra, rb) else 0
 
 
-def fill_no_data(path, limit=0.01):
+def fill_no_data(path, limit=0.5):
     """Fire cells where the fuel map has no data come out of geogrid as code 0, which is not a fuel code: WRF's lookup
-    for it is undefined. Up to `limit` of the mesh, set them to 99 (bare ground, cannot burn) and say so; more than that
-    is left alone for gate A to fail, because it means the map does not cover the fire. Returns (changed, cells) or None."""
+    for it is undefined. They are sea, or ground outside the fuel map. Up to `limit` of the mesh, set them to 99 (bare ground, cannot burn)
+    and say so; more than that is left alone for gate A to fail, because the map then does not cover the fire. Returns (changed, cells) or None."""
     import numpy as np
     from netCDF4 import Dataset
     if not os.path.exists(path):
@@ -1522,7 +1530,8 @@ def cmd_status(a):
     title(f"Status of batch {a.name}")
     say(pretty(txt))
     sts = {e["id"]: state(a.name, e["id"]) for e in load_plan(a.name)[1]}
-    failed = [f for f, s in sts.items() if s and s.get("status") == "failed"]
+    rq = set(budget(a.name).get("retry_queue", []))
+    failed = [f for f, s in sts.items() if s and s.get("status") == "failed" and f not in rq]
     hints = []
     if failed:
         hints += [f"why a fire failed     cat {os.path.join(fdir(a.name, failed[0]), 'gates', 'GATES.txt')}",
@@ -1588,7 +1597,8 @@ def retry_one(a):
     aside = lambda gs: [os.replace(os.path.join(d, "gates", f"gate_{g}.json"), os.path.join(d, "gates", f"gate_{g}.json.before_{_dt.datetime.now():%Y%m%d_%H%M%S}"))
                         for g in gs if os.path.exists(os.path.join(d, "gates", f"gate_{g}.json"))]
     if stage == "W":
-        if aside("AB"):                           # the files were made and failed their checks: make them again from nothing
+        redo = aside("AB")
+        if redo and getattr(a, "rebuild", False):   # asked for: make the files again from nothing
             stamp = f"{_dt.datetime.now():%Y%m%d_%H%M%S}"
             for x in ("inputs", "wps"):
                 os.replace(os.path.join(d, x), os.path.join(d, f"{x}.before_{stamp}"))
@@ -1653,7 +1663,7 @@ def main(argv=None):
     p = sub.add_parser("status"); p.add_argument("name", nargs="?"); p.add_argument("--all", action="store_true")
     p = sub.add_parser("settings"); p.add_argument("name", nargs="?")
     p = sub.add_parser("check"); p.add_argument("--offline", action="store_true")
-    p = sub.add_parser("retry"); p.add_argument("name"); p.add_argument("id", nargs="?"); p.add_argument("--status")
+    p = sub.add_parser("retry"); p.add_argument("name"); p.add_argument("id", nargs="?"); p.add_argument("--status"); p.add_argument("--rebuild", action="store_true")
     p = sub.add_parser("stop"); p.add_argument("name"); p.add_argument("id", nargs="?")
     p = sub.add_parser("advance"); p.add_argument("name"); p.add_argument("id"); p.add_argument("--job")
     for n in ("job-wps", "job-prep", "job-run"):

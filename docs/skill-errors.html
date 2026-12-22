@@ -150,7 +150,7 @@ tail -40 /projects/academic/negarkhodoe/wrf/batches/NAME/fires/FIRE/logs/last_fa
 | `metgrid failed for DATE` | Weather could not be put on the fire's grid | Send the last 30 lines of `wps/metgrid.log`. Setup problem |
 | `failed their checks: A03` / `A04` / `A05` / `A07` | Hours of weather are missing or incomplete | `wrf-batch weather NAME --only FIRE`, then `wrf-batch retry NAME FIRE` |
 | `failed their checks: A19_ignition_inside` | The ignition point is not inside the fire's area | Check the ignition coordinates and any extent columns in the sheet |
-| `failed their checks: A21_ignition_fuel` | The ignition point is on water, rock, road or town: nothing to burn there | The coordinates are slightly off. Move the point onto vegetation in the sheet, plan again, and run the fire in a new batch |
+| `failed their checks: A21_ignition_fuel` (no burnable fuel within 100 m) | Nothing can burn at or around the ignition point: it is on water, rock or a built-up area. (A point on a road or house with fuel beside it is only a warning) | The coordinates are off. Correct the point in the sheet, plan again, and run the fire in a new batch |
 | `failed their checks: A12` / `A13` / `A14` / `A17` | The fuel map or terrain for the fire is missing or wrong | Setup problem: send GATES.txt |
 | `failed their checks: B02_fuel_agreement` / `B09_terrain` | The maps that were built do not match the source maps | Setup problem: send GATES.txt |
 | `start files failed their checks: C…` | The model's start files do not match the sheet | Setup problem: send GATES.txt |
@@ -173,6 +173,8 @@ Notes on fires that are `done`, not failed:
 | `finished` | The whole window was simulated |
 | `stopped early: the fire reached the edge of its area` | The fire grew to the edge of its simulated area and the model stops there. Output up to then is good. For the rest, give the fire larger extent columns and run it in a new batch |
 | `final check has warnings` | Read the WARN lines in GATES.txt; the output is usable |
+
+`retry` re-uses the model inputs already made and runs the checks again. If the inputs themselves were wrong and the cause has been fixed (a map, a table), add `--rebuild` to make them again from nothing: `wrf-batch retry NAME FIRE --rebuild`.
 
 To start every failed fire again after fixing the cause:
 

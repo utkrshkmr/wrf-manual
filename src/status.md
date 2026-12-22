@@ -69,7 +69,7 @@ The same table is kept up to date in a file, which you can open without running 
 wrf-batch retry myfires CRANSTON_2018
 ```
 
-It starts the step that stopped, not the whole fire, and a simulation continues from its last saved state. Results and logs of the earlier attempt are kept beside the new ones. To run a fire again from the very beginning, plan it in a new batch.
+It starts the step that stopped, not the whole fire, and a simulation continues from its last saved state. Results and logs of the earlier attempt are kept beside the new ones. To make a fire's weather and map files again from nothing, add `--rebuild`. To run a fire again from the very beginning, plan it in a new batch.
 
 ## Notes you may see, and what to do
 

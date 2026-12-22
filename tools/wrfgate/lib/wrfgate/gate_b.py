@@ -74,8 +74,17 @@ def run(input_dir, fuel_layer, scan_dir=None, dem=None, record=None, out=None, p
     if rec.get("ignition_lat"):
         il, io = float(rec["ignition_lat"]), float(rec["ignition_lon"])
         c = layer.sample(np.array([il]), np.array([io]))[0]
-        g.ok("B08_ignition_reference", np.isfinite(c) and int(c) not in NONBURN, f"reference fuel at the ignition point is {c:.0f} (burnable)",
-             f"reference fuel at the ignition point is {c} (not burnable): check the ignition location")
+        rad_m = float(rec.get("ignition_radius_m", 100))
+        near = np.sqrt((lat - il) ** 2 + ((lon - io) * np.cos(np.radians(il))) ** 2) * 111200.0 <= rad_m
+        rz = ref[near]
+        nb = int((np.isfinite(rz) & ~np.isin(np.nan_to_num(rz, nan=91).astype(int), list(NONBURN))).sum())
+        centre_ok = bool(np.isfinite(c) and int(c) not in NONBURN)
+        if nb == 0:
+            g.check("B08_ignition_reference", "FAIL", f"the reference map has no burnable fuel within {rad_m:.0f} m of the ignition point (code {c} at the point): check the ignition location")
+        elif not centre_ok:
+            g.check("B08_ignition_reference", "WARN", f"reference fuel at the ignition point is {c} (cannot burn); {nb} of {int(near.sum())} cells within {rad_m:.0f} m can")
+        else:
+            g.check("B08_ignition_reference", "PASS", f"reference fuel at the ignition point is {c:.0f} (burnable)")
     if dem:
         zsf = fire_field(p0, "ZSF", shape)
         if zsf is None:

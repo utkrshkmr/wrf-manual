@@ -127,7 +127,7 @@ ok "no job left in the queue"         "grep -q '; 0 still queued' $T/work/drain1
 
 echo "== 4. retry, late weather, review fire"
 rm $FAKE_SLURM/env/X_DELTA_2024 $FAKE_SLURM/env/W_FOXTROT_2022 $FAKE_SLURM/env/P_GOLF_2018
-wrf-batch retry T1 DELTA_2024 > "$T/work/r1.out" 2>&1; wrf-batch retry T1 FOXTROT_2022 >> "$T/work/r1.out" 2>&1; wrf-batch retry T1 GOLF_2018 >> "$T/work/r1.out" 2>&1
+wrf-batch retry T1 DELTA_2024 > "$T/work/r1.out" 2>&1; wrf-batch retry T1 FOXTROT_2022 --rebuild >> "$T/work/r1.out" 2>&1; wrf-batch retry T1 GOLF_2018 >> "$T/work/r1.out" 2>&1
 weather 2021-08-01_19 2021-08-02_07; weather 2021-08-03_19 2021-08-04_07; weather 2024-10-09_19 2024-10-10_03
 wrf-batch submit T1 --email t@buffalo.edu --only JULIET_2024 >> "$T/work/r1.out" 2>&1
 drain > "$T/work/drain2.out" 2>&1
