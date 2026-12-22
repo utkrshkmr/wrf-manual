@@ -48,7 +48,7 @@
 <h2 id="the-whole-thing-a-folder-a-sheet-three-commands">The whole thing: a folder, a sheet, three commands</h2>
 <pre><code class="language-bash">mkdir /projects/academic/negarkhodoe/wrf/batches/myfires
 wrf-batch plan myfires
-wrf-batch submit myfires --budget 20000 --only CANYON_2025,LONG_2024
+wrf-batch submit myfires --email you@buffalo.edu --budget 20000 --only CANYON_2025,LONG_2024
 wrf-batch status myfires
 </code></pre>
 <div class="tbl"><table>
@@ -67,7 +67,7 @@ wrf-batch status myfires
 </tr>
 <tr>
 <td><code>submit</code></td>
-<td>Starts the fires. Each one then moves through its steps by itself</td>
+<td>Starts the fires you choose (by name, row or status), and sends notices to the email you give. Each one then moves through its steps by itself</td>
 <td>Yes, up to the budget you give</td>
 </tr>
 <tr>

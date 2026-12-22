@@ -1,14 +1,14 @@
 #!/bin/bash
 # Run a sheet of fires as Slurm jobs, every step checked. See: wrf-batch --help
-#   wrf-batch plan SHEET [--name N]            check the sheet and write the plan (runs nothing)
-#   wrf-batch weather NAME                     download the weather files the plan needs
-#   wrf-batch submit NAME --budget CORE_HOURS  start the fires; they then run by themselves
-#   wrf-batch status NAME                      where every fire is
-#   wrf-batch retry NAME FIRE | stop NAME [FIRE] | settings [NAME]
+#   wrf-batch plan NAME                                   check the sheet in batches/NAME and write the plan (runs nothing)
+#   wrf-batch submit NAME --email YOU --budget CORE_HOURS   start fires; choose with --only F1,F2  --rows 12,20-25  --status ready
+#   wrf-batch status NAME [--all]                           where every fire is
+#   wrf-batch retry NAME FIRE | --status failed             start a stopped step again
+#   wrf-batch stop NAME [FIRE] | budget NAME [CORE_HOURS] | weather NAME [--save FIRES|all] | settings [NAME]
 source "$(dirname "$(readlink -f "$0")")/../lib/wrfgate.sh"
 [[ $# -ge 1 ]] || { sed -n '2,7p' "$0"; exit 1; }
 case $1 in
-  plan|weather|submit|retry|stop) wg_need_person; wg_start ;;
+  plan|weather|submit|retry|stop|budget) wg_need_person; wg_start ;;
 esac
 wg_modules 2>/dev/null || true
 exec_py() { python3 -m wrfgate.batch "$@"; }

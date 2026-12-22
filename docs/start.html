@@ -49,7 +49,7 @@ wrf-me --name &quot;Your Name&quot; --email you@buffalo.edu
 </code></pre>
 <ul>
 <li>The first line makes the commands available every time you log in. The second makes them available now.</li>
-<li>The third saves your name and email. Everything you start is recorded under your name, and the cluster emails you when each fire's simulation ends or fails.</li>
+<li>The third saves your name. Everything you start is recorded under it. (You also give an email address each time you submit fires; notices go there.)</li>
 </ul>
 <h2 id="check-it-worked">Check it worked</h2>
 <pre><code class="language-bash">wrf-batch status
@@ -78,7 +78,7 @@ wrf-me --name &quot;Your Name&quot; --email you@buffalo.edu
 </tbody>
 </table></div>
 <h2 id="emails">Emails</h2>
-<p>By default you get an email when a fire's simulation ends or fails (not for the short preparation jobs). To change that:</p>
+<p>Each time you submit fires you give an address with <code>--email</code>, and the cluster writes to it when a fire's simulation ends or fails. To change how much mail you get:</p>
 <pre><code class="language-bash">wrf-me --mail ALL
 wrf-me --mail NONE
 wrf-me --mail END,FAIL

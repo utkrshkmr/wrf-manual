@@ -132,7 +132,7 @@ Recommended: end time (`Sim_End`, `End_Local`, `End_UTC`; default 24 h after ign
 wrf-batch plan NAME
 ```
 
-Read the output with the user:
+The output has a summary, then one line per fire with its ROW number, FIRE name and STATUS (use these to choose fires in Step 4). Read it with the user:
 
 - **ready / review / blocked** counts. For each blocked or review line, explain the reason and the fix:
   - *no ignition latitude/longitude*, *no ignition time*, *end time is not after the ignition*: fix the cells.
@@ -155,20 +155,35 @@ wrf-batch weather NAME --only FIRE
 wrf-batch retry NAME FIRE
 ```
 
-`wrf-batch weather NAME --check` shows what is on disk. `--remove` deletes a batch's weather files; give it only when the user asks for it in so many words.
+`wrf-batch weather NAME --check` shows what is on disk. `wrf-batch weather NAME --save FIRE` (or `--save all`) downloads a fire's weather now, keeps it and checks every file. `--remove` deletes a batch's weather files; give it only when the user asks for it in so many words.
 
 ## Step 4: submit a pilot, then the rest
+
+Every `submit` needs the user's email address (`--email`); notices for those fires go there. Ask for it once per chat and use it in every submit command you give.
 
 Pick two or three ready fires from the plan with the user (small ones; from different years if the sheet spans many). State the cost, wait for a yes, then:
 
 ```bash
-wrf-batch submit NAME --budget CORE_HOURS --only FIRE1,FIRE2
+wrf-batch submit NAME --email THEIR_EMAIL --budget CORE_HOURS --only FIRE1,FIRE2
 ```
 
-`--budget` is the most core-hours the whole batch may use and is required. Add `--dry-run` to see what would start without starting it. When the pilot fires are `done`, and the user agrees to the cost of the rest:
+`--budget` is the most core-hours the whole batch may use (required the first time; give it again to raise it). Ways to choose fires, all from the same folder, as often as needed (fires already submitted are left alone):
+
+| To submit | Add |
+| --- | --- |
+| fires by name (plan's FIRE column) | `--only FIRE1,FIRE2` |
+| fires by sheet row (plan's ROW column) | `--rows 12,20-25` |
+| every ready fire / every review fire / both | `--status ready` / `--status review` / `--status all` |
+| see what would start, start nothing | `--dry-run` |
+
+With no choice, every ready fire is submitted. A review fire needs its name, its row or `--status review`. A blocked fire is never started. `--only`/`--rows` together with `--status` means a fire must match both.
+
+To keep weather files for some fires (they are otherwise removed after use), add `--save-weather FIRE1,FIRE2` or `--save-weather all`; kept files are read-only and checked against their checksums. Warn the user that `all` needs about 0.4 GB per simulated hour.
+
+When the pilot fires are `done`, and the user agrees to the cost of the rest:
 
 ```bash
-wrf-batch submit NAME --budget BIGGER_CORE_HOURS
+wrf-batch submit NAME --email THEIR_EMAIL --budget BIGGER_CORE_HOURS --status ready
 ```
 
 ## Step 5: follow it
@@ -194,7 +209,7 @@ tail -40 /projects/academic/negarkhodoe/wrf/batches/NAME/fires/FIRE/run/rsl.erro
 | Note | Cause | Next |
 | --- | --- | --- |
 | weather could not be downloaded | the job's node could not reach NOAA's archive | `wrf-batch weather NAME --only FIRE` on the login node, then `wrf-batch retry NAME FIRE` |
-| would go over the budget · the next job needs N core-hours | budget too small | with the user's yes: `wrf-batch submit NAME --budget BIGGER`, then `wrf-batch retry NAME FIRE` if it was `held` |
+| would go over the budget · the next job needs N core-hours | budget too small | with the user's yes: `wrf-batch budget NAME BIGGER` (raises the budget, adds no fire), then `wrf-batch retry NAME --status held` |
 | failed their checks: A19/A21 (ignition) | ignition outside the fire area or on unburnable ground | check the coordinates in the sheet |
 | failed their checks: A03/A05/A07 (times, fields) | weather hours missing or incomplete | `wrf-batch weather NAME --only FIRE`, then `retry` |
 | failed their checks: B02 (fuel agreement) | the fuel map built does not match LANDFIRE | a setup problem: tell the user to report it to whoever maintains the setup, with GATES.txt |
@@ -204,7 +219,7 @@ tail -40 /projects/academic/negarkhodoe/wrf/batches/NAME/fires/FIRE/run/rsl.erro
 | reached … after 3 jobs, the most allowed | very slow fire | `retry` gives one more job; for the future give it `Sim_Hours` |
 | stopped early: the fire reached the edge of its area | the fire outgrew its simulated area | output so far is good; for the rest, give a larger extent in the sheet and run it in a new batch |
 
-`retry` restarts only the step that stopped, and a simulation resumes from its last saved state. `wrf-batch stop NAME FIRE` cancels one fire; `wrf-batch stop NAME` the whole batch.
+`retry` restarts only the step that stopped, and a simulation resumes from its last saved state. `wrf-batch retry NAME --status failed` (or `held`, `stopped`) does it for every fire in that state. `wrf-batch stop NAME FIRE` cancels one fire; `wrf-batch stop NAME` the whole batch.
 
 ## Step 7: results
 

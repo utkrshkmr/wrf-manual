@@ -78,8 +78,8 @@ ok "older-fuel note for 2021/2022"    "grep -q 'older fuel map *3 fires' $B/PLAN
 ok "nothing submitted by plan"        "[ ! -e $FAKE_SLURM/jobs.json ]"
 
 echo "== 2. submit refuses without a budget; weather missing keeps fires waiting"
-wrf-batch submit T1 > "$T/work/s0.out" 2>&1; ok "no budget -> refused" "[ $? -ne 0 ] && grep -q budget $T/work/s0.out"
-wrf-batch submit T1 --budget 100000 --dry-run > "$T/work/s1.out" 2>&1; ok "dry run submits nothing" "[ ! -e $FAKE_SLURM/jobs.json ] && [ ! -e $B/budget.json ]"
+wrf-batch submit T1 --email t@buffalo.edu --email t@buffalo.edu > "$T/work/s0.out" 2>&1; ok "no budget -> refused" "[ $? -ne 0 ] && grep -q budget $T/work/s0.out"
+wrf-batch submit T1 --email t@buffalo.edu --budget 100000 --dry-run > "$T/work/s1.out" 2>&1; ok "dry run submits nothing" "[ ! -e $FAKE_SLURM/jobs.json ] && [ ! -e $B/budget.json ]"
 weather 2024-07-10_18 2024-07-11_03 22       # Alpha (one hour only available as a forecast)
 weather 2023-08-02_15 2023-08-02_22          # Bravo
 weather 2024-09-01_16 2024-09-02_00          # Charlie
@@ -99,7 +99,7 @@ echo "FAKE_WRF=edge"             > $FAKE_SLURM/env/X_ECHO_2025
 echo "FAKE_NO_FUEL=1"            > $FAKE_SLURM/env/W_FOXTROT_2022
 echo "FAKE_REAL_FAIL=1"          > $FAKE_SLURM/env/P_GOLF_2018
 echo "FAKE_WRF_STOP_AFTER_H=0.5" > $FAKE_SLURM/env/X_HOTEL_2024      # killed before the first restart file
-wrf-batch submit T1 --budget 100000 > "$T/work/s2.out" 2>&1; ok "submit runs" "[ $? -eq 0 ]"
+wrf-batch submit T1 --email t@buffalo.edu --budget 100000 > "$T/work/s2.out" 2>&1; ok "submit runs" "[ $? -eq 0 ]"
 ok "review fire not queued by default" "! grep -q JULIET $B/budget.json"
 ok "at most 4 fires started"          "[ \$(ls $B/fires | wc -l) -eq 4 ]"
 ok "the others wait in the queue"     "grep -q 'in the queue' $B/STATUS.txt"
@@ -129,7 +129,7 @@ echo "== 4. retry, late weather, review fire"
 rm $FAKE_SLURM/env/X_DELTA_2024 $FAKE_SLURM/env/W_FOXTROT_2022 $FAKE_SLURM/env/P_GOLF_2018
 wrf-batch retry T1 DELTA_2024 > "$T/work/r1.out" 2>&1; wrf-batch retry T1 FOXTROT_2022 >> "$T/work/r1.out" 2>&1; wrf-batch retry T1 GOLF_2018 >> "$T/work/r1.out" 2>&1
 weather 2021-08-01_19 2021-08-02_07; weather 2021-08-03_19 2021-08-04_07; weather 2024-10-09_19 2024-10-10_03
-wrf-batch submit T1 --only JULIET_2024 >> "$T/work/r1.out" 2>&1
+wrf-batch submit T1 --email t@buffalo.edu --only JULIET_2024 >> "$T/work/r1.out" 2>&1
 drain > "$T/work/drain2.out" 2>&1
 ok "Delta done after retry"           "[ \$(st T1 DELTA_2024 status) = done ]"
 wrf-batch retry T1 CHARLIE_2024 > /dev/null 2>&1; drain > /dev/null 2>&1
@@ -139,7 +139,7 @@ ok "failed gate result kept aside"    "ls $B/fires/FOXTROT_2022/gates/ | grep -q
 ok "Golf done after retry (P again)"  "[ \$(st T1 GOLF_2018 status) = done ]"
 ok "River fires ran once weather arrived" "[ \$(st T1 RIVER_2021_11 status) = done ] && [ \$(st T1 RIVER_2021_12 status) = done ]"
 ok "review fire runs when named"      "[ \$(st T1 JULIET_2024 status) = done ]"
-ok "blocked fire cannot be queued"    "wrf-batch submit T1 --only KILO_2024 2>&1 | grep -q 'blocked, not added'"
+ok "blocked fire cannot be queued"    "wrf-batch submit T1 --email t@buffalo.edu --only KILO_2024 2>&1 | grep -q 'blocked, not added'"
 
 echo "== 4b. a folder with the sheet in it is the batch; weather is locked"
 mkdir -p $WRF_ROOT/batches/drop1 && cp "$T/work/fires.csv" "$WRF_ROOT/batches/drop1/My fires.csv"
@@ -163,7 +163,7 @@ wrf-batch weather T3 --remove --keep ALPHA_2024 > "$T/work/rm.out" 2>&1
 ok "remove keeps the named fire's weather" "[ \$(find $W -path '*2024071*' -name '*.grib2' | wc -l) -eq 10 ] && [ \$(find $W -path '*20230802*' -name '*.grib2' | wc -l) -eq 0 ]"
 wrf-batch weather T3 --remove > /dev/null 2>&1; ok "remove takes the rest" "[ \$(find $W -path '*2024071*' -name '*.grib2' | wc -l) -eq 0 ] && [ -s $W/MANIFEST.sha256 ]"
 echo "FAKE_CURL_FAIL=1" > $FAKE_SLURM/env/W_BRAVO_2023; rm -f $FAKE_SLURM/env/X_BRAVO_2023
-wrf-batch submit T3 --budget 100000 --only ALPHA_2024,BRAVO_2023 > /dev/null 2>&1; drain > /dev/null 2>&1
+wrf-batch submit T3 --email t@buffalo.edu --budget 100000 --only ALPHA_2024,BRAVO_2023 > /dev/null 2>&1; drain > /dev/null 2>&1
 ok "fire downloads its own weather and finishes" "[ \$(st T3 ALPHA_2024 status) = done ]"
 ok "its weather is removed after the checks" "[ \$(find $W -path '*2024071*' -name '*.grib2' | wc -l) -eq 0 ] && grep -q 'weather files no longer needed were removed' $WRF_ROOT/batches/T3/fires/ALPHA_2024/logs/W_*.out"
 ok "no network on the node -> clear note" "[ \$(st T3 BRAVO_2023 status) = failed ] && st T3 BRAVO_2023 detail | grep -q 'could not be downloaded'"
@@ -171,15 +171,36 @@ rm $FAKE_SLURM/env/W_BRAVO_2023; wrf-batch weather T3 --only BRAVO_2023 > /dev/n
 ok "login-node download then retry works" "[ \$(st T3 BRAVO_2023 status) = done ]"
 weather 2024-07-10_18 2024-07-11_03
 
+echo "== 4d. email every time; pick by row and status; keep weather for named fires"
+wrf-batch plan "$T/work/fires.csv" --name T4 $SET --set keep_weather=0 > "$T/work/p4.out" 2>&1
+ok "plan lists every fire with its row" "grep -Eq '^ +4 +ALPHA_2024 +ready' $T/work/p4.out && grep -q 'wrf-batch submit T4 --email' $T/work/p4.out"
+ok "submit without --email is refused" "wrf-batch submit T4 --budget 100000 --rows 4 2>&1 | grep -q 'give the email address'"
+wrf-batch submit T4 --email a@b.edu --budget 100000 --rows 4-5,13 --dry-run > "$T/work/s4.out" 2>&1
+ok "rows pick fires (4-5 and 13: Alpha, Bravo, Juliet)" "grep -q 'Would start first' $T/work/s4.out && grep -q ALPHA_2024 $T/work/s4.out && grep -q BRAVO_2023 $T/work/s4.out && grep -q JULIET_2024 $T/work/s4.out && ! grep -q CHARLIE $T/work/s4.out"
+ok "--status review picks only review fires" "wrf-batch submit T4 --email a@b.edu --budget 100000 --status review --dry-run | grep -q '1 fires added' "
+ok "a wrong row is refused" "wrf-batch submit T4 --email a@b.edu --budget 100000 --rows 99 2>&1 | grep -q 'no fire on row 99'"
+rm -f $FAKE_SLURM/env/X_*; echo "FAKE_WRF=crash" > $FAKE_SLURM/env/X_CHARLIE_2024
+wrf-batch weather T4 --remove > /dev/null 2>&1
+wrf-batch submit T4 --email who@buffalo.edu --budget 100000 --rows 4-6 --save-weather ALPHA_2024 > "$T/work/s4b.out" 2>&1; drain > /dev/null 2>&1
+ok "the email given is used for the simulation job" "grep -q 'mail-user=who@buffalo.edu' $WRF_ROOT/batches/T4/fires/ALPHA_2024/logs/X1_*[0-9].sbatch"
+ok "weather kept and checked for the named fire, removed for the other" "[ \$(find $W -path '*2024071*' -name '*.grib2' | wc -l) -eq 10 ] && [ \$(find $W -path '*20230802*' -name '*.grib2' | wc -l) -eq 0 ] && grep -q 'each checked against its checksum: 0 changed' $WRF_ROOT/batches/T4/fires/ALPHA_2024/logs/W_*.out"
+ok "Charlie failed (crash)" "[ \$(st T4 CHARLIE_2024 status) = failed ]"
+rm $FAKE_SLURM/env/X_CHARLIE_2024; wrf-batch retry T4 --status failed > "$T/work/r4.out" 2>&1; drain > /dev/null 2>&1
+ok "retry --status failed restarts the failed fires" "[ \$(st T4 CHARLIE_2024 status) = done ]"
+wrf-batch weather T4 --save BRAVO_2023 > "$T/work/w4.out" 2>&1
+ok "weather --save downloads, keeps and checks" "[ \$(find $W -path '*20230802*' -name '*.grib2' | wc -l) -eq 8 ] && grep -q 'against their checksums: 0 changed' $T/work/w4.out"
+wrf-batch status T4 > "$T/work/st4.out" 2>&1; ok "status prints a title and the table" "grep -q 'Status of batch T4' $T/work/st4.out && grep -q ALPHA_2024 $T/work/st4.out"
+weather 2024-07-10_18 2024-07-11_03
+
 echo "== 5. budget, stop, lost follower"
 wrf-batch plan "$T/work/fires.csv" --name T2 $SET > /dev/null 2>&1
 B2=$WRF_ROOT/batches/T2
-wrf-batch submit T2 --budget 100 --only ALPHA_2024 > "$T/work/b1.out" 2>&1
+wrf-batch submit T2 --email t@buffalo.edu --budget 100 --only ALPHA_2024 > "$T/work/b1.out" 2>&1
 ok "over budget before starting -> waits" "[ ! -d $B2/fires/ALPHA_2024 ] && grep ALPHA_2024 $B2/STATUS.txt | grep -q 'over the budget'"
 echo "FAKE_SPS=4.0" > $FAKE_SLURM/env/P_ALPHA_2024                    # slow test run -> the simulation costs more than planned
-wrf-batch submit T2 --budget 600 --only ALPHA_2024 > "$T/work/b2.out" 2>&1; drain > "$T/work/drain3.out" 2>&1
+wrf-batch submit T2 --email t@buffalo.edu --budget 600 --only ALPHA_2024 > "$T/work/b2.out" 2>&1; drain > "$T/work/drain3.out" 2>&1
 ok "measured cost over budget -> held, not submitted" "[ \$(st T2 ALPHA_2024 status) = held ] && [ ! -e $B2/fires/ALPHA_2024/run/rsl.error.0000 ]"
-wrf-batch submit T2 --budget 50000 --only ALPHA_2024 > /dev/null 2>&1; wrf-batch retry T2 ALPHA_2024 > "$T/work/b3.out" 2>&1
+wrf-batch budget T2 50000 > /dev/null 2>&1; wrf-batch retry T2 --status held > "$T/work/b3.out" 2>&1
 ok "held fire submitted after budget raised" "[ \$(st T2 ALPHA_2024 status) = queued ]"
 wrf-batch stop T2 ALPHA_2024 > "$T/work/b4.out" 2>&1
 ok "stop cancels the fire's jobs"     "[ \$(st T2 ALPHA_2024 status) = stopped ] && [ \$(python3 -c \"import json; print(sum(j['state']=='PENDING' for j in json.load(open('$FAKE_SLURM/jobs.json'))))\") -lt 20 ]"
@@ -203,7 +224,7 @@ wrf-batch plan "$T/work/fires.csv" --name T1 $SET --set max_sim_hours=3 > /dev/n
 ok "re-plan leaves a started fire's plan alone" "[ \"\$(plan T1 ALPHA_2024 end)\" = 2024-07-11T03:00:00 ]"
 ok "re-plan changes a fire not started" "[ \"\$(plan T1 HOTEL_2024 end)\" = 2024-10-02T03:00:00 ] || [ -d $B/fires/HOTEL_2024 ]"
 ok "ledger chain intact"              "python3 -m wrfgate.ledger verify | grep -q '^OK'"
-ok "ledger names the person and every command" "grep -q 'Test Person' $WRF_ROOT/ledger/commands.jsonl && grep -q 'wrf-batch submit T1 --budget 100000' $WRF_ROOT/ledger/commands.jsonl && grep -q batch_fire_done $WRF_ROOT/ledger/commands.jsonl"
+ok "ledger names the person and every command" "grep -q 'Test Person' $WRF_ROOT/ledger/commands.jsonl && grep -q 'wrf-batch submit T1 --email t@buffalo.edu --budget 100000' $WRF_ROOT/ledger/commands.jsonl && grep -q batch_fire_done $WRF_ROOT/ledger/commands.jsonl"
 if [ -f "${REAL_SHEET:-/nonexistent}" ]; then
   wrf-batch plan "$REAL_SHEET" --name REAL > "$T/work/real.out" 2>&1; ok "the real sheet plans" "[ $? -eq 0 ] && grep -q '75 fires in the sheet' $T/work/real.out"
 fi

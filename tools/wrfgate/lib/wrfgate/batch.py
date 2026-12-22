@@ -41,6 +41,83 @@ def say(*a):
     print(*a, flush=True)
 
 
+# ---------------------------------------------------------------- how things look on the terminal
+TTY = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+UTF = "utf" in (getattr(sys.stdout, "encoding", "") or "").lower()
+SYM = {"ok": "✓" if UTF else "+", "bad": "✗" if UTF else "x", "warn": "!", "dot": "•" if UTF else "-", "arrow": "→" if UTF else "->", "bar": "━" if UTF else "="}
+COL = {"ready": "32", "done": "32", "running": "36", "pending": "36", "queued": "36", "waiting": "33", "review": "33", "held": "33",
+       "stopped": "33", "blocked": "31", "failed": "31"}
+
+
+def c(s, code):
+    return f"\033[{code}m{s}\033[0m" if TTY else s
+
+
+def title(text):
+    say()
+    say(c(f"{SYM['bar'] * 2} {text} {SYM['bar'] * max(3, 76 - len(text))}", "1;36"))
+
+
+def good(s):
+    say(c(f"  {SYM['ok']} ", "32") + s)
+
+
+def warn(s):
+    say(c(f"  {SYM['warn']} ", "33") + s)
+
+
+def bad(s):
+    say(c(f"  {SYM['bad']} ", "31") + s)
+
+
+def info(s):
+    say(f"  {SYM['dot']} {s}")
+
+
+def nxt(*lines):
+    say()
+    say(c("Next", "1"))
+    for ln in lines:
+        say(f"  {SYM['arrow']} {ln}")
+
+
+def pretty(text):
+    """Colour a plain report for the terminal: state words and section headings. The files keep the plain text."""
+    if not TTY:
+        return text
+    out = []
+    for ln in text.split("\n"):
+        if ln and not ln.startswith(" ") and (ln.endswith(":") or ln.startswith(("Batch ", "FIRE ", "ROW "))):
+            ln = c(ln, "1")
+        ln = re.sub(r"(?<![\w-])(" + "|".join(COL) + r")(?![\w-])", lambda m: c(m.group(1), COL[m.group(1)]), ln)
+        ln = re.sub(r"\b([A-E]):P\b", lambda m: m.group(1) + ":" + c("P", "32"), ln)
+        ln = re.sub(r"\b([A-E]):F\b", lambda m: m.group(1) + ":" + c("F", "31"), ln)
+        ln = re.sub(r"\b([A-E]):W\b", lambda m: m.group(1) + ":" + c("W", "33"), ln)
+        out.append(ln)
+    return "\n".join(out)
+
+
+def parse_rows(text):
+    """'5,8-12' -> {5, 8, 9, 10, 11, 12} (row numbers as the plan prints them)."""
+    out = set()
+    for part in str(text).split(","):
+        part = part.strip()
+        if not part:
+            continue
+        m = re.match(r"^(\d+)(?:\s*-\s*(\d+))?$", part)
+        if not m:
+            raise SystemExit(f"--rows: '{part}' is not a row number or a range such as 8-12")
+        lo, hi = int(m.group(1)), int(m.group(2) or m.group(1))
+        out.update(range(min(lo, hi), max(lo, hi) + 1))
+    return out
+
+
+def saved_weather(name, fid=None):
+    """The fires whose weather is kept (a set of names, or {'all'}); with fid, whether that fire's is."""
+    s = set(budget(name).get("save_weather", []))
+    return s if fid is None else ("all" in s or fid in s)
+
+
 def bdir(name):
     return os.path.join(ROOT, "batches", name)
 
@@ -350,7 +427,17 @@ def cmd_plan(a):
             f.write(f"{k} = {cfg[k]}\n")
     txt = summary(name, cfg, fires, found, unknown, listed)
     open(os.path.join(bdir(name), "PLAN.txt"), "w").write(txt)
-    say(txt)
+    title(f"Plan for batch {name}")
+    info(f"sheet   {a.sheet}")
+    info(f"folder  {bdir(name)}")
+    info("nothing is started by a plan; it can be made again at any time")
+    say()
+    say(pretty(txt))
+    r = sorted((e for e in fires if e["status"] == "ready"), key=lambda e: e["est_core_h"])
+    if r:
+        nxt(f"try two small fires first   wrf-batch submit {name} --email YOU@buffalo.edu --budget 5000 --only {','.join(e['id'] for e in r[:2])}",
+            f"or pick by row number       wrf-batch submit {name} --email YOU@buffalo.edu --budget 5000 --rows {r[0]['row']}",
+            f"or every ready fire         wrf-batch submit {name} --email YOU@buffalo.edu --budget CORE_HOURS --status ready")
 
 
 def summary(name, cfg, fires, found, unknown, listed=True):
@@ -387,6 +474,14 @@ def summary(name, cfg, fires, found, unknown, listed=True):
             L.append(f"  area by estimate   {len(est)} fires have their simulated area sized from acres (no extent in the sheet)")
         if not listed:
             L.append("  (the fuel maps could not be listed here; the releases in the settings were assumed)")
+    L += ["", "Every fire (times are UTC):",
+          f"{'ROW':>4}  {'FIRE':<26} {'STATUS':<8} {'FROM':<16} {'HOURS':>5} {'AREA km':>8} {'NODES':>5} {'CORE-H':>8} {'OUT GB':>7}  FUEL"]
+    for e in sorted(fires, key=lambda e: e.get("row", 0)):
+        if e.get("start"):
+            L.append(f"{e['row']:>4}  {e['id']:<26} {e['status']:<8} {e['start']:%Y-%m-%d %H:%M} {e.get('run_h', 0):>5.0f} {str(e.get('fire_km', '-')):>8} "
+                     f"{str(e.get('nodes', '-')):>5} {e.get('est_core_h', 0):>8,.0f} {e.get('est_output_gb', 0):>7,.0f}  {e.get('fuel', '-')}")
+        else:
+            L.append(f"{e['row']:>4}  {e['id']:<26} {e['status']:<8} {'-':<16} {'-':>5} {'-':>8} {'-':>5} {'-':>8} {'-':>7}  -")
     for s in ("blocked", "review"):
         if by[s]:
             L += ["", f"{s.capitalize()}:"]
@@ -453,7 +548,19 @@ def cmd_weather(a):
     from concurrent.futures import ThreadPoolExecutor
     cfg, fires = load_plan(a.name)
     only = set(a.only.split(",")) if a.only else None
+    if a.save:
+        pick = {x.strip() for x in a.save.split(",") if x.strip()}
+        unknown = pick - {e["id"] for e in fires} - {"all"}
+        if unknown:
+            raise SystemExit(f"not in the plan: {', '.join(sorted(unknown))}")
+        with Lock(os.path.join(bdir(a.name), ".budget.lock")):
+            b = budget(a.name)
+            b["save_weather"] = sorted(set(b.get("save_weather", [])) | pick)
+            save_budget(a.name, b)
+        only = None if "all" in pick else pick
+        log("batch_weather_save", batch=a.name, fires=",".join(sorted(pick)))
     wdir = planner.root_path(cfg["weather_dir"])
+    title(f"Weather for batch {a.name}" + (f" ({', '.join(sorted(only))})" if only else ""))
     need, hours_all = set(), set()
     for e in fires:
         if e["status"] == "blocked" or (only and e["id"] not in only):
@@ -467,6 +574,8 @@ def cmd_weather(a):
     free = shutil.disk_usage(wdir).free / 1e9
     say(f"{len(hours_all)} hourly weather files needed; {len(present)} here, {len(need)} to download into {wdir} "
         f"(about {len(need) * 0.4:.0f} GB; {free:,.0f} GB free there)")
+    kept = saved_weather(a.name)
+    info("kept after use: " + ("every fire's" if "all" in kept else (", ".join(sorted(kept)) if kept else "none (each fire's weather is removed once its inputs pass their checks)")))
     if a.remove:
         keep = set(a.keep.split(",")) if a.keep else set()
         log("batch_weather_remove", batch=a.name, only=a.only or "", keep=a.keep or "")
@@ -515,6 +624,12 @@ def cmd_weather(a):
         say("not available: " + ", ".join(f"{t_:%Y-%m-%d %H}" for t_ in bad[:40]) + (" ..." if len(bad) > 40 else ""))
         say("run the same command again later; fires that still miss weather are not started")
         raise SystemExit(2)
+    if a.save:
+        here = [p_ for p_ in (hrrr.find(wdir, t_)[0] for t_ in sorted(hours_all)) if p_]
+        changed, unlisted = verify_weather(wdir, here)
+        (bad if changed else good)(f"checked {len(here)} kept files against their checksums: {len(changed)} changed")
+        if changed:
+            raise SystemExit(2)
     pump(a.name) if budget(a.name).get("queue") else None
 
 
@@ -530,7 +645,7 @@ def sbatch(script, after=None):
     return jid
 
 
-def header(cfg, job, out, nodes=1, ntasks=1, hours=1.0, exclusive=False, mem=None, constraint=False, mail=None):
+def header(cfg, job, out, nodes=1, ntasks=1, hours=1.0, exclusive=False, mem=None, constraint=False, mail=None, email=None):
     h, m = int(hours), int(round((hours - int(hours)) * 60))
     L = ["#!/bin/bash", f"#SBATCH -J {job}", f"#SBATCH -p {cfg['partition']}", f"#SBATCH --qos={cfg['qos']}",
          f"#SBATCH -N {nodes}", f"#SBATCH -n {ntasks}", f"#SBATCH -t {h}:{m:02d}:00", f"#SBATCH -o {out}"]
@@ -543,8 +658,9 @@ def header(cfg, job, out, nodes=1, ntasks=1, hours=1.0, exclusive=False, mem=Non
     if constraint and cfg.get("constraint"):
         L.append(f"#SBATCH --constraint={cfg['constraint']}")
     p = person()
-    if mail and p.get("EMAIL") and p.get("MAIL_TYPE", "END,FAIL") != "NONE":
-        L += [f"#SBATCH --mail-user={p['EMAIL']}", f"#SBATCH --mail-type={p.get('MAIL_TYPE') or mail}"]
+    email = email or p.get("EMAIL")
+    if mail and email and p.get("MAIL_TYPE", "END,FAIL") != "NONE":
+        L += [f"#SBATCH --mail-user={email}", f"#SBATCH --mail-type={p.get('MAIL_TYPE') or mail}"]
     L += [f"export WRF_ROOT={ROOT}"] + ([f"export WG_WRF_RUN={os.environ['WG_WRF_RUN']}"] if os.environ.get("WG_WRF_RUN") else [])
     L += [f"source {HOME}/lib/wrfgate.sh", "wg_modules || exit 3", "export OMP_NUM_THREADS=1 UCX_LOG_LEVEL=error"]
     return "\n".join(L) + "\n"
@@ -556,6 +672,7 @@ def submit_stage(name, e, cfg, st, stage, body, **hdr):
     os.makedirs(os.path.join(d, "logs"), exist_ok=True)
     tag = f"{stage}{st.get('segment', '') if stage == 'X' else ''}_{_dt.datetime.now():%m%d%H%M%S}"
     script = os.path.join(d, "logs", f"{tag}.sbatch")
+    hdr.setdefault("email", budget(name).get("email", {}).get(e["id"]))
     open(script, "w").write(header(cfg, f"w{stage}_{e['id']}"[:60], os.path.join(d, "logs", f"{tag}_%j.out"), **hdr) + body + "\n")
     jid = sbatch(script)
     fol = os.path.join(d, "logs", f"{tag}_next.sbatch")
@@ -819,7 +936,15 @@ def job_wps(a):
     say("== gate B"); rb = gate_b.run(inp, e["fuel_layer"], scan_dir=planner.root_path(cfg["fuel_root"]), dem=e["terrain_layer"], record=rec, out=gates)
     for m in glob.glob(os.path.join(inp, "*")):
         os.chmod(m, 0o444)
-    if "FAIL" not in (ra, rb) and not int(cfg["keep_weather"]):
+    if saved_weather(a.name, a.id) or int(cfg["keep_weather"]):
+        here = [p_ for p_ in (hrrr.find(wdir, t_)[0] for t_ in times) if p_]
+        lock_weather(wdir, here)
+        changed, unlisted = verify_weather(wdir, here)
+        say(f"== weather kept for this fire: {len(here)} files, each checked against its checksum: {len(changed)} changed")
+        if changed:
+            _fail_note(d, f"{len(changed)} kept weather files no longer match their checksums (first {changed[0]}); download them again")
+            return 9
+    elif "FAIL" not in (ra, rb):
         n = prune_weather(a.name, a.id, cfg, fires)
         say(f"== inputs made and checked; {n} weather files no longer needed were removed")
     return 8 if "FAIL" in (ra, rb) else 0
@@ -832,7 +957,13 @@ def prune_weather(name, fid, cfg, fires, keep_for=None):
     mine = next(e for e in fires if e["id"] == fid)
     if not mine.get("start"):
         return 0
+    saved = saved_weather(name)
+    if keep_for is None and ("all" in saved or fid in saved):
+        return 0
     needed = set()
+    for e in fires:                      # hours of fires whose weather is to be kept are never removed
+        if e.get("start") and keep_for is None and e["id"] in saved:
+            needed.update(hrrr.hours(e["start"], e["end"]))
     for e in fires:
         if e["id"] == fid or not e.get("start"):
             continue
@@ -1041,6 +1172,33 @@ def cmd_submit(a):
     cfg, fires = load_plan(a.name)
     if not person().get("NAME"):
         raise SystemExit("no profile: run wrf-me --name 'Your Name' --email you@buffalo.edu first")
+    if not a.email or not re.match(r"^[^@\s,]+@[^@\s,]+\.[A-Za-z]{2,}$", a.email):
+        raise SystemExit("give the email address for this submission's notices: --email you@buffalo.edu")
+    ids = {e["id"] for e in fires}
+    only = [x.strip() for x in a.only.split(",") if x.strip()] if a.only else []
+    unknown = [x for x in only if x not in ids]
+    if unknown:
+        raise SystemExit(f"not in the plan: {', '.join(unknown)}   (names are in the FIRE column of: wrf-batch plan {a.name})")
+    rows = parse_rows(a.rows) if a.rows else set()
+    norow = sorted(rows - {e["row"] for e in fires})
+    if norow:
+        raise SystemExit(f"no fire on row {', '.join(map(str, norow))} (row numbers are in the ROW column of the plan)")
+    want = {x.strip().lower() for x in a.status.split(",")} if a.status else set()
+    if want - {"ready", "review", "all"}:
+        raise SystemExit("--status takes ready, review or all")
+    if "all" in want:
+        want = {"ready", "review"}
+    picked = bool(only or rows)
+    save = {x.strip() for x in a.save_weather.split(",") if x.strip()} if a.save_weather else set()
+    if save - ids - {"all"}:
+        raise SystemExit(f"--save-weather: not in the plan: {', '.join(sorted(save - ids - {'all'}))}")
+
+    def chosen(e):
+        if picked and not (e["id"] in only or e["row"] in rows):
+            return False
+        if want:
+            return e["status"] in want
+        return e["status"] == "ready" or (e["status"] == "review" and (picked or a.include_review))
     with Lock(os.path.join(bdir(a.name), ".budget.lock")):
         b = budget(a.name)
         if a.budget is not None:
@@ -1049,36 +1207,82 @@ def cmd_submit(a):
             b["max_active"] = int(a.max_active)
         if not b.get("limit"):
             raise SystemExit("give the most this batch may use: --budget CORE_HOURS (see the estimate in PLAN.txt)")
-        only = a.only.split(",") if a.only else None
-        unknown = [x for x in (only or []) if x not in {e["id"] for e in fires}]
-        if unknown:
-            raise SystemExit(f"not in the plan: {', '.join(unknown)}")
         q = set(b.get("queue", []))
-        add = [e["id"] for e in sorted(fires, key=lambda e: e.get("est_core_h", 0))
-               if (e["status"] == "ready" or (e["status"] == "review" and (a.include_review or (only and e["id"] in only))))
-               and (not only or e["id"] in only) and e["id"] not in q]
-        skipped = [e["id"] for e in fires if only and e["id"] in only and e["status"] == "blocked"]
+        sel = [e for e in sorted(fires, key=lambda e: e.get("est_core_h", 0)) if e["status"] != "blocked" and chosen(e)]
+        add = [e["id"] for e in sel if e["id"] not in q]
+        already = [e["id"] for e in sel if e["id"] in q]
+        skipped = [e["id"] for e in fires if picked and (e["id"] in only or e["row"] in rows) and e["status"] == "blocked"]
         b["queue"] = b.get("queue", []) + add
+        b.setdefault("email", {}).update({f: a.email for f in add})
+        if save:
+            b["save_weather"] = sorted(set(b.get("save_weather", [])) | save)
         if not a.dry_run:
             save_budget(a.name, b)
-    need = sum(e["est_core_h"] + overhead(cfg) for e in fires if e["id"] in add)
-    say(f"{len(add)} fires added to the batch's queue ({len(b['queue'])} in all); estimated {need:,.0f} core-hours for these; budget {b['limit']:,.0f}")
+    by = {e["id"]: e for e in fires}
+    need = sum(by[f]["est_core_h"] + overhead(cfg) for f in add)
+    kept = set(b.get("save_weather", []))
+    title(f"Submit to batch {a.name}" + ("  (dry run: nothing will start)" if a.dry_run else ""))
+    info(f"notices go to   {a.email}")
+    info(f"budget          {b['limit']:,.0f} core-hours for the whole batch; {spent(b):,.0f} committed or used so far")
+    info(f"at once         at most {b.get('max_active', cfg['max_active'])} fires in progress")
+    info("weather         " + ("kept for every fire" if "all" in kept else (f"kept for {', '.join(sorted(kept))}; removed after use for the others" if kept
+                               else "each fire downloads its own and removes it once its inputs pass their checks")))
+    say()
+    if add:
+        say(c(f"{'ROW':>4}  {'FIRE':<26} {'STATUS':<8} {'FROM (UTC)':<16} {'HOURS':>5} {'NODES':>5} {'CORE-H':>8}  WEATHER", "1"))
+        for f in add:
+            e = by[f]
+            say(pretty(f"{e['row']:>4}  {f:<26} {e['status']:<8} {e['start']:%Y-%m-%d %H:%M} {e['run_h']:>5.0f} {e['nodes']:>5} {e['est_core_h']:>8,.0f}  "
+                       + ("kept" if ("all" in kept or f in kept) else "removed after use")))
+        say()
+    good(f"{len(add)} fires added to the batch's queue ({len(b['queue'])} in all); estimated {need:,.0f} core-hours for these; budget {b['limit']:,.0f}")
+    if already:
+        info(f"already in the queue, left as they are: {', '.join(already)}")
     if skipped:
-        say("blocked, not added: " + ", ".join(skipped))
+        bad("blocked, not added: " + ", ".join(skipped))
+    if not add and not already:
+        warn("no fire matched. Check the names, rows and status against: wrf-batch plan " + a.name)
+    if spent(b) + need > b["limit"]:
+        warn(f"the estimate is over the budget: fires start cheapest first, and the rest wait until you raise --budget")
     if a.dry_run:
         say("dry run: nothing submitted. Would start first: " + ", ".join(add[:int(b.get('max_active', cfg['max_active']))]))
         return
-    log("batch_submit", batch=a.name, added=len(add), budget=b["limit"], only=a.only or "", include_review=a.include_review)
-    n = pump(a.name)
-    say(f"{n} fires started now; the rest start by themselves as others finish (at most {b.get('max_active', cfg['max_active'])} at a time)")
-    say(f"watch with: wrf-batch status {a.name}")
+    log("batch_submit", batch=a.name, added=len(add), budget=b["limit"], only=a.only or "", rows=a.rows or "", status=a.status or "",
+        include_review=a.include_review, email=a.email, save_weather=a.save_weather or "")
+    started = pump(a.name)
+    for f, jid in started:
+        good(f"{f}: first job submitted (Slurm job {jid})")
+    say(f"{len(started)} fires started now; the rest start by themselves as others finish (at most {b.get('max_active', cfg['max_active'])} at a time)")
+    nxt(f"watch            wrf-batch status {a.name}",
+        f"your jobs        squeue -u {os.environ.get('USER', '$USER')}",
+        "you can log out; each fire moves through its steps by itself")
+
+
+def cmd_budget(a):
+    title(f"Budget of batch {a.name}")
+    with Lock(os.path.join(bdir(a.name), ".budget.lock")):
+        b = budget(a.name)
+        old = b.get("limit", 0)
+        if a.core_hours is not None:
+            b["limit"] = float(a.core_hours)
+            save_budget(a.name, b)
+    info(f"committed or used so far   {spent(b):,.0f} core-hours")
+    if a.core_hours is None:
+        info(f"budget                     {old:,.0f} core-hours")
+        return
+    log("batch_budget", batch=a.name, old=old, new=b["limit"])
+    good(f"budget changed from {old:,.0f} to {b['limit']:,.0f} core-hours; no fire was added")
+    started = pump(a.name)
+    for f, jid in started:
+        good(f"{f}: first job submitted (Slurm job {jid})")
+    nxt(f"held fires are started with   wrf-batch retry {a.name} --status held")
 
 
 def pump(name):
     """Start queued fires while fewer than max_active are in progress and the budget allows. Returns how many started."""
     cfg, fires = load_plan(name)
     by = {e["id"]: e for e in fires}
-    started = 0
+    started = []
     with Lock(os.path.join(bdir(name), ".pump.lock")):
         b = budget(name)
         limit_active = int(b.get("max_active", cfg["max_active"]))
@@ -1099,8 +1303,7 @@ def pump(name):
             if spent(b) + e["est_core_h"] + overhead(cfg) > b["limit"]:
                 waiting[fid] = f"would go over the budget ({spent(b):,.0f} of {b['limit']:,.0f} core-hours committed)"; continue
             try:
-                start_fire(name, e, cfg)
-                started += 1; active += 1
+                started.append((fid, start_fire(name, e, cfg))); active += 1
             except Exception as ex:
                 waiting[fid] = f"could not be submitted: {ex}"
         b = budget(name)
@@ -1187,7 +1390,20 @@ def cmd_status(a):
                 f"{sum(1 for s in sts if s and s['status'] == 'failed'):>7}  {d.get('planned', '')[:16]}")
         return
     heal(a.name)
-    say(write_status(a.name, a.all))
+    txt = write_status(a.name, a.all)
+    title(f"Status of batch {a.name}")
+    say(pretty(txt))
+    sts = {e["id"]: state(a.name, e["id"]) for e in load_plan(a.name)[1]}
+    failed = [f for f, s in sts.items() if s and s.get("status") == "failed"]
+    held = [f for f, s in sts.items() if s and s.get("status") == "held"]
+    hints = []
+    if failed:
+        hints += [f"why a fire failed     cat {os.path.join(fdir(a.name, failed[0]), 'gates', 'GATES.txt')}",
+                  f"start it again        wrf-batch retry {a.name} {failed[0]}" + (f"     (all {len(failed)} failed fires: wrf-batch retry {a.name} --status failed)" if len(failed) > 1 else "")]
+    if held:
+        hints += [f"held fires need more budget   wrf-batch budget {a.name} BIGGER_NUMBER   then   wrf-batch retry {a.name} --status held"]
+    if hints:
+        nxt(*hints)
 
 
 def cmd_settings(a):
@@ -1201,6 +1417,27 @@ def cmd_settings(a):
 
 
 def cmd_retry(a):
+    import types
+    if bool(a.id) == bool(a.status):
+        raise SystemExit("name one fire (wrf-batch retry NAME FIRE) or a state (wrf-batch retry NAME --status failed)")
+    title(f"Retry in batch {a.name}")
+    if a.id:
+        return retry_one(a)
+    want = {x.strip().lower() for x in a.status.split(",")}
+    if want - {"failed", "held", "stopped"}:
+        raise SystemExit("--status takes failed, held or stopped")
+    cfg, fires = load_plan(a.name)
+    ids = [e["id"] for e in fires if (state(a.name, e["id"]) or {}).get("status") in want]
+    if not ids:
+        warn(f"no fire is {' or '.join(sorted(want))}")
+    for fid in ids:
+        try:
+            retry_one(types.SimpleNamespace(name=a.name, id=fid))
+        except SystemExit as ex:
+            bad(f"{fid}: {ex}")
+
+
+def retry_one(a):
     cfg, fires = load_plan(a.name)
     e = next((x for x in fires if x["id"] == a.id), None)
     st = state(a.name, a.id)
@@ -1233,7 +1470,10 @@ def cmd_retry(a):
         if st.get("status") != "held":          # a held job was never submitted; a failed one is done again
             st["segment"] = max(0, st["segment"] - 1)
         aside("E"); jid = submit_x(a.name, e, cfg, st)
-    say(f"{a.id}: stage {stage} submitted again" + (f" as job {jid}" if jid else " was not submitted: " + state(a.name, a.id).get("detail", "")))
+    if jid:
+        good(f"{a.id}: step {stage} ({STAGES[stage]}) submitted again as Slurm job {jid}; earlier results are kept beside the new ones")
+    else:
+        warn(f"{a.id}: step {stage} was not submitted: " + state(a.name, a.id).get("detail", ""))
     write_status(a.name)
 
 
@@ -1241,6 +1481,7 @@ def cmd_stop(a):
     cfg, fires = load_plan(a.name)
     ids = [a.id] if a.id else [e["id"] for e in fires]
     log("batch_stop", batch=a.name, fire=a.id or "ALL")
+    title(f"Stop in batch {a.name}")
     n = 0
     if not a.id:
         with Lock(os.path.join(bdir(a.name), ".budget.lock")):
@@ -1260,6 +1501,7 @@ def cmd_stop(a):
                 if j:
                     run_cmd(["scancel", str(j)])
             put_state(a.name, fid, st, event="stopped", status="stopped", detail="stopped by hand; start it again with wrf-batch retry")
+            good(f"{fid}: jobs cancelled; output so far is kept")
             n += 1
     say(f"{n} fires stopped" + ("" if a.id else "; fires not yet started were taken out of the queue"))
     write_status(a.name)
@@ -1270,18 +1512,20 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("plan"); p.add_argument("sheet"); p.add_argument("--name"); p.add_argument("--conf"); p.add_argument("--set", action="append")
     p = sub.add_parser("weather"); p.add_argument("name"); p.add_argument("--only"); p.add_argument("--check", action="store_true")
-    p.add_argument("--verify", action="store_true"); p.add_argument("--remove", action="store_true"); p.add_argument("--keep", default=""); p.add_argument("--force", action="store_true"); p.add_argument("--jobs", type=int, default=4)
+    p.add_argument("--verify", action="store_true"); p.add_argument("--remove", action="store_true"); p.add_argument("--keep", default=""); p.add_argument("--save"); p.add_argument("--force", action="store_true"); p.add_argument("--jobs", type=int, default=4)
     p = sub.add_parser("submit"); p.add_argument("name"); p.add_argument("--budget", type=float); p.add_argument("--only")
+    p.add_argument("--email"); p.add_argument("--rows"); p.add_argument("--status"); p.add_argument("--save-weather")
     p.add_argument("--include-review", action="store_true"); p.add_argument("--max-active", type=int); p.add_argument("--dry-run", action="store_true")
     p = sub.add_parser("status"); p.add_argument("name", nargs="?"); p.add_argument("--all", action="store_true")
     p = sub.add_parser("settings"); p.add_argument("name", nargs="?")
-    p = sub.add_parser("retry"); p.add_argument("name"); p.add_argument("id")
+    p = sub.add_parser("budget"); p.add_argument("name"); p.add_argument("core_hours", nargs="?", type=float)
+    p = sub.add_parser("retry"); p.add_argument("name"); p.add_argument("id", nargs="?"); p.add_argument("--status")
     p = sub.add_parser("stop"); p.add_argument("name"); p.add_argument("id", nargs="?")
     p = sub.add_parser("advance"); p.add_argument("name"); p.add_argument("id"); p.add_argument("--job")
     for n in ("job-wps", "job-prep", "job-run"):
         p = sub.add_parser(n); p.add_argument("name"); p.add_argument("id"); p.add_argument("--ranks", type=int, default=1)
     a = ap.parse_args(argv)
-    fn = {"plan": cmd_plan, "weather": cmd_weather, "submit": cmd_submit, "status": cmd_status, "settings": cmd_settings, "retry": cmd_retry, "stop": cmd_stop,
+    fn = {"plan": cmd_plan, "weather": cmd_weather, "submit": cmd_submit, "status": cmd_status, "settings": cmd_settings, "budget": cmd_budget, "retry": cmd_retry, "stop": cmd_stop,
           "advance": cmd_advance, "job-wps": job_wps, "job-prep": job_prep, "job-run": job_run}[a.cmd]
     rc = fn(a)
     sys.exit(rc or 0)

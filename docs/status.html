@@ -162,7 +162,7 @@ BRIDGE_2024     -                            waiting  -         -              -
 <tr>
 <td><code>held</code></td>
 <td>The simulation was sized from the test run and would take the batch over its budget. Nothing was submitted</td>
-<td>Raise the budget, then <code>retry</code></td>
+<td><code>wrf-batch budget myfires BIGGER_NUMBER</code>, then <code>wrf-batch retry myfires --status held</code></td>
 </tr>
 <tr>
 <td><code>failed</code></td>
@@ -203,12 +203,12 @@ BRIDGE_2024     -                            waiting  -         -              -
 <tr>
 <td>would go over the budget</td>
 <td>Starting this fire would exceed the budget</td>
-<td><code>wrf-batch submit myfires --budget BIGGER</code></td>
+<td><code>wrf-batch budget myfires 40000</code> (your new, larger number)</td>
 </tr>
 <tr>
 <td>the next job needs N core-hours; the batch has M left</td>
 <td>The test run showed the simulation costs more than the batch has left</td>
-<td>Raise the budget as above, then <code>wrf-batch retry myfires FIRE</code></td>
+<td>Raise the budget as above, then <code>wrf-batch retry myfires --status held</code></td>
 </tr>
 <tr>
 <td>weather and map files failed their checks: A…</td>
@@ -261,6 +261,9 @@ BRIDGE_2024     -                            waiting  -         -              -
 <pre><code class="language-text">/projects/academic/negarkhodoe/wrf/batches/myfires/fires/CRANSTON_2018/gates/GATES.txt
 /projects/academic/negarkhodoe/wrf/batches/myfires/fires/CRANSTON_2018/logs/
 </code></pre>
+<p>To start every failed fire again in one go (or every <code>held</code> or <code>stopped</code> one):</p>
+<pre><code class="language-bash">wrf-batch retry myfires --status failed
+</code></pre>
 <h2 id="stopping">Stopping</h2>
 <pre><code class="language-bash">wrf-batch stop myfires CANYON_2025
 wrf-batch stop myfires
@@ -269,7 +272,7 @@ wrf-batch stop myfires
 <h2 id="changing-the-sheet-after-some-fires-have-run">Changing the sheet after some fires have run</h2>
 <p>Replace the sheet in the batch's folder and run <code>plan</code> again. Fires that have already started keep their plan and their results; rows that are new or changed are planned afresh. Then <code>submit</code> again: only fires not yet in the queue are added.</p>
 <h2 id="emails">Emails</h2>
-<p>The cluster emails you when a fire's simulation job ends or fails. The short preparation jobs do not send mail. Change it with <code>wrf-me --mail ALL</code>, <code>wrf-me --mail NONE</code> or <code>wrf-me --mail END,FAIL</code>.</p>
+<p>Notices go to the address you gave with <code>--email</code> when you submitted the fire: one when its simulation ends, one if it fails. The short preparation jobs do not send mail. To get more or fewer, set it once with <code>wrf-me --mail ALL</code>, <code>wrf-me --mail NONE</code> or <code>wrf-me --mail END,FAIL</code>.</p>
 <nav class="pager"><a class="prev" href="sheet.html"><small>Previous</small>What the sheet needs</a><a class="next" href="settings.html"><small>Next</small>Settings</a></nav>
 <footer class="foot">Checked against the WRF 4.6.0 and WPS 4.6 source. Built from <code>src/status.md</code>.</footer>
 </article>

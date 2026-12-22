@@ -19,14 +19,14 @@ toc: no
 ```bash
 mkdir /projects/academic/negarkhodoe/wrf/batches/myfires
 wrf-batch plan myfires
-wrf-batch submit myfires --budget 20000 --only CANYON_2025,LONG_2024
+wrf-batch submit myfires --email you@buffalo.edu --budget 20000 --only CANYON_2025,LONG_2024
 wrf-batch status myfires
 ```
 
 | Command | What it does | Does it use cluster time? |
 | --- | --- | --- |
 | `plan` | Reads the sheet you put in the batch's folder, checks every row, sizes each fire's area and run, and prints what can run, what cannot and why, and the total cost | No |
-| `submit` | Starts the fires. Each one then moves through its steps by itself | Yes, up to the budget you give |
+| `submit` | Starts the fires you choose (by name, row or status), and sends notices to the email you give. Each one then moves through its steps by itself | Yes, up to the budget you give |
 | `status` | One line per fire: where it is, how far the simulation has got, which checks passed, why it stopped | No |
 
 {{fig:batchflow|**What happens to each fire after `submit`.** Three jobs in a row, each followed by a check.}}

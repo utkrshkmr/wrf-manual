@@ -21,7 +21,7 @@ wrf-me --name "Your Name" --email you@buffalo.edu
 ```
 
 - The first line makes the commands available every time you log in. The second makes them available now.
-- The third saves your name and email. Everything you start is recorded under your name, and the cluster emails you when each fire's simulation ends or fails.
+- The third saves your name. Everything you start is recorded under it. (You also give an email address each time you submit fires; notices go there.)
 
 ## Check it worked
 
@@ -39,7 +39,7 @@ You should see a list of batches, or the line `no batches yet`.
 
 ## Emails
 
-By default you get an email when a fire's simulation ends or fails (not for the short preparation jobs). To change that:
+Each time you submit fires you give an address with `--email`, and the cluster writes to it when a fire's simulation ends or fails. To change how much mail you get:
 
 ```bash
 wrf-me --mail ALL
