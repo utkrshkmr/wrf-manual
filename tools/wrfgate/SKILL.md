@@ -84,20 +84,16 @@ Read the output with the user:
 
 After a sheet or setting change, run `plan NAME` again.
 
-## Step 3: weather
+## Step 3: weather (normally nothing to do)
+
+Each fire downloads its own weather when its first job starts and removes it after its inputs pass their checks. Only if a fire fails with *weather could not be downloaded … from the node this job ran on*:
 
 ```bash
-wrf-batch weather NAME --check
+wrf-batch weather NAME --only FIRE
+wrf-batch retry NAME FIRE
 ```
 
-If files are missing, download them. For more than a few fires this takes hours, so use `tmux`:
-
-```bash
-tmux new -s weather
-wrf-batch weather NAME
-```
-
-(`Ctrl-b` then `d` to leave it running; `tmux attach -t weather` to return.) It can be run again at any time; files already there are skipped. Each file is made read-only and listed with its checksum in `inputs/weather/hrrr/MANIFEST.sha256`; `wrf-batch weather NAME --verify` checks them. Hours it reports as not available can be retried later.
+`wrf-batch weather NAME --check` shows what is on disk. `--remove` deletes a batch's weather files; give it only when the user asks for it in so many words.
 
 ## Step 4: submit a pilot, then the rest
 
@@ -135,7 +131,7 @@ tail -40 /projects/academic/negarkhodoe/wrf/batches/NAME/fires/FIRE/run/rsl.erro
 
 | Note | Cause | Next |
 | --- | --- | --- |
-| weather files missing | not downloaded, or not in NOAA's archive yet | `wrf-batch weather NAME`; the fire then starts by itself |
+| weather could not be downloaded | the job's node could not reach NOAA's archive | `wrf-batch weather NAME --only FIRE` on the login node, then `wrf-batch retry NAME FIRE` |
 | would go over the budget · the next job needs N core-hours | budget too small | with the user's yes: `wrf-batch submit NAME --budget BIGGER`, then `wrf-batch retry NAME FIRE` if it was `held` |
 | failed their checks: A19/A21 (ignition) | ignition outside the fire area or on unburnable ground | check the coordinates in the sheet |
 | failed their checks: A03/A05/A07 (times, fields) | weather hours missing or incomplete | `wrf-batch weather NAME`, then `retry` |

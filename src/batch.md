@@ -1,7 +1,7 @@
 ---
 title: Run a sheet of fires
 kicker: Step 2
-lead: Four commands. The first two cost nothing and can be repeated as often as you like; the third starts the runs; the fourth shows where every fire is.
+lead: A folder, a sheet and three commands: plan costs nothing and can be repeated as often as you like, submit starts the runs, and status shows where every fire is.
 ---
 
 ## Before you start
@@ -78,35 +78,29 @@ wrf-batch plan myfires --set max_sim_hours=24
 
 All such knobs are on the [Settings](settings.html) page.
 
-## 2. Get the weather, and lock it
+## 2. Weather: nothing to do
 
-```bash
-wrf-batch weather myfires
-```
+Each fire downloads its own hourly weather files (NOAA's HRRR archive) when its first job starts, and removes them once its model inputs have been made and have passed their checks. Weather is about 0.4 GB per simulated hour, so keeping it for a whole sheet takes more room than most projects have; this way only the fires being prepared hold any.
 
-It downloads the hourly weather files (NOAA's HRRR archive) for every runnable fire, four at a time. It first says how many files and how many gigabytes, and how much room there is, and stops if there is not enough. Files already there are skipped, so it can be stopped and started again.
-
-Each file is made read-only as soon as it is complete, and its size and checksum are written to a list, so the weather every fire was run with can be proven unchanged later:
+Every file is still recorded, with its size and checksum, as it arrives:
 
 ```text
 /projects/academic/negarkhodoe/wrf/inputs/weather/hrrr/MANIFEST.sha256
 ```
 
-For a few fires the download takes minutes. For a large sheet it takes hours, so start it inside `tmux`, which keeps it going if your connection drops:
+If a fire stops with *weather could not be downloaded … from the node this job ran on*, the cluster node had no way out to the archive. Download that fire's weather from the login node and start it again:
 
 ```bash
-tmux new -s weather
-wrf-batch weather myfires
+wrf-batch weather myfires --only CANYON_2025
+wrf-batch retry myfires CANYON_2025
 ```
-
-Leave it with `Ctrl-b` then `d`, and come back with `tmux attach -t weather`.
 
 | To | Type |
 | --- | --- |
-| see how much is left, without downloading | `wrf-batch weather myfires --check` |
-| check every file against the list of checksums | `wrf-batch weather myfires --verify` |
-
-A fire whose weather is not complete is not started; it waits and starts by itself once the files are there.
+| see which weather files are here now | `wrf-batch weather myfires --check` |
+| download beforehand, from the login node | `wrf-batch weather myfires` or add `--only FIRE1,FIRE2` |
+| remove the batch's weather files | `wrf-batch weather myfires --remove` (add `--keep FIRE1,FIRE2` to spare some) |
+| keep weather instead of removing it | plan with `--set keep_weather=1` |
 
 ## 3. Submit
 

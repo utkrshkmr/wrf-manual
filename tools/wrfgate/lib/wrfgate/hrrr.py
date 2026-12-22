@@ -42,14 +42,15 @@ def fetch(root, valid, log=print, run=subprocess.run):
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         if os.path.exists(dest) and os.path.getsize(dest) > 10_000_000:
             return dest, lead
-        r = run(["curl", "-fsS", "--retry", "3", "--retry-delay", "5", "-o", dest + ".part", URL.format(c=c, f=lead)], capture_output=True, text=True)
-        if r.returncode == 0 and os.path.exists(dest + ".part") and os.path.getsize(dest + ".part") > 10_000_000:
-            os.replace(dest + ".part", dest)
+        part = f"{dest}.part{os.getpid()}_{__import__('threading').get_ident()}"
+        r = run(["curl", "-fsS", "--retry", "3", "--retry-delay", "5", "-o", part, URL.format(c=c, f=lead)], capture_output=True, text=True)
+        if r.returncode == 0 and os.path.exists(part) and os.path.getsize(part) > 10_000_000:
+            os.replace(part, dest)
             if lead:
                 log(f"    {valid:%Y-%m-%d %H}:00 not in the archive as an analysis; using the {lead}-hour forecast from {c:%H}:00")
             return dest, lead
-        if os.path.exists(dest + ".part"):
-            os.remove(dest + ".part")
+        if os.path.exists(part):
+            os.remove(part)
         if r.returncode != 22:            # 22 = the archive answered "no such file"; anything else is the network: try again later
             log(f"    download failed ({(r.stderr or '').strip()[-120:] or 'curl exit ' + str(r.returncode)}); not trying a forecast in its place")
             return None, None

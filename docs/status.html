@@ -181,9 +181,9 @@ BRIDGE_2024     -                            waiting  -         -              -
 </thead>
 <tbody>
 <tr>
-<td>weather files missing for N hours</td>
-<td>Some hours were not downloaded, or NOAA's archive did not have them when you tried</td>
-<td><code>wrf-batch weather myfires</code>, then nothing: the fire starts by itself</td>
+<td>weather could not be downloaded for N hours from the node this job ran on</td>
+<td>The cluster node could not reach NOAA's archive, or the archive lacks those hours</td>
+<td><code>wrf-batch weather myfires --only FIRE</code> on the login node, then <code>wrf-batch retry myfires FIRE</code></td>
 </tr>
 <tr>
 <td>would go over the budget</td>

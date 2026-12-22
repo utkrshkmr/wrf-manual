@@ -1,0 +1,5 @@
+#!/bin/bash
+# fake curl for the tests: writes an 11 MB file to the -o path, or fails like a network error when FAKE_CURL_FAIL is set
+out=""; while [[ $# -gt 0 ]]; do [[ $1 == -o ]] && out=$2; shift; done
+[[ -n ${FAKE_CURL_FAIL:-} ]] && { echo "curl: (6) Could not resolve host" >&2; exit 6; }
+truncate -s 11000000 "$out"

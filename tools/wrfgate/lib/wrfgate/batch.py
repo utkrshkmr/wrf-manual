@@ -373,7 +373,7 @@ def summary(name, cfg, fires, found, unknown, listed=True):
               f"  compute            about {sum(e['est_core_h'] for e in ok):,.0f} core-hours; largest single fire {max(e['est_core_h'] for e in ok):,.0f}",
               f"  nodes per fire     " + ", ".join(f"{n} node{'s' if n > 1 else ''}: {c} fires" for n, c in sorted({n: sum(1 for e in ok if e['nodes'] == n) for n in {e['nodes'] for e in ok}}.items())),
               f"  output             about {sum(e['est_output_gb'] for e in ok) / 1000:,.1f} TB of history files",
-              f"  weather            {len(hrs):,} hourly files, about {len(hrs) * 0.4 / 1000:,.2f} TB; {miss:,} of them not downloaded yet",
+              f"  weather            {len(hrs):,} hourly files, about {len(hrs) * 0.4 / 1000:,.2f} TB; {miss:,} of them not here now" + ("" if int(cfg["keep_weather"]) else " (each fire downloads its own when it starts and removes it after)"),
               f"  fuel maps          " + ", ".join(f"{k}: {v}" for k, v in sorted(_count(e.get('fuel') for e in ok).items())),
               f"  weather versions   " + ", ".join(f"{k}: {v}" for k, v in sorted(_count(e.get('hrrr') for e in ok).items()))]
         cut = [e for e in ok if any("window cut" in n for n in e["notes"])]
@@ -467,6 +467,16 @@ def cmd_weather(a):
     free = shutil.disk_usage(wdir).free / 1e9
     say(f"{len(hours_all)} hourly weather files needed; {len(present)} here, {len(need)} to download into {wdir} "
         f"(about {len(need) * 0.4:.0f} GB; {free:,.0f} GB free there)")
+    if a.remove:
+        keep = set(a.keep.split(",")) if a.keep else set()
+        log("batch_weather_remove", batch=a.name, only=a.only or "", keep=a.keep or "")
+        n = 0
+        for e in fires:
+            if (only and e["id"] not in only) or e["id"] in keep:
+                continue
+            n += prune_weather(a.name, e["id"], cfg, fires, keep_for=keep)
+        say(f"removed {n} weather files; {shutil.disk_usage(wdir).free / 1e9:,.0f} GB free now" + (f"; kept those of {', '.join(sorted(keep))}" if keep else ""))
+        return
     if a.verify:
         changed, unlisted = verify_weather(wdir, present)
         say(f"checked {len(present)} files against the manifest: {len(changed)} changed, {len(unlisted)} not locked yet")
@@ -743,7 +753,23 @@ def job_wps(a):
     times = list(hrrr.hours(e["start"], e["end"]))
     files = {t: hrrr.find(wdir, t)[0] for t in times}
     miss = [t for t, p in files.items() if p is None]
-    if miss:
+    if miss and not int(cfg["keep_weather"]):
+        from concurrent.futures import ThreadPoolExecutor
+        say(f"== downloading {len(miss)} hourly weather files")
+
+        def one(t_):
+            p_, _ = hrrr.fetch(wdir, t_, log=say)
+            if p_:
+                lock_weather(wdir, [p_])
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            list(ex.map(one, miss))
+        files = {t: hrrr.find(wdir, t)[0] for t in times}
+        miss = [t for t, p in files.items() if p is None]
+        if miss:
+            _fail_note(d, f"weather could not be downloaded for {len(miss)} hours (first {miss[0]:%Y-%m-%d %H}:00) from the node this job ran on; "
+                          f"on a login node run: wrf-batch weather {a.name} --only {a.id}   then: wrf-batch retry {a.name} {a.id}")
+            return 4
+    elif miss:
         _fail_note(d, f"weather files missing for {len(miss)} hours (first {miss[0]:%Y-%m-%d %H}:00); run: wrf-batch weather {a.name}")
         return 4
     if not _log_ok(os.path.join(wps, "geogrid.log"), "Successful completion"):
@@ -793,7 +819,39 @@ def job_wps(a):
     say("== gate B"); rb = gate_b.run(inp, e["fuel_layer"], scan_dir=planner.root_path(cfg["fuel_root"]), dem=e["terrain_layer"], record=rec, out=gates)
     for m in glob.glob(os.path.join(inp, "*")):
         os.chmod(m, 0o444)
+    if "FAIL" not in (ra, rb) and not int(cfg["keep_weather"]):
+        n = prune_weather(a.name, a.id, cfg, fires)
+        say(f"== inputs made and checked; {n} weather files no longer needed were removed")
     return 8 if "FAIL" in (ra, rb) else 0
+
+
+def prune_weather(name, fid, cfg, fires, keep_for=None):
+    """Remove the hourly weather files of fire `fid`, except hours another fire still needs: one whose first job is
+    waiting or running (or, with keep_for, the fires named there). The checksum list keeps its lines as a record."""
+    wdir = planner.root_path(cfg["weather_dir"])
+    mine = next(e for e in fires if e["id"] == fid)
+    if not mine.get("start"):
+        return 0
+    needed = set()
+    for e in fires:
+        if e["id"] == fid or not e.get("start"):
+            continue
+        st = state(name, e["id"])
+        if (keep_for is not None and e["id"] in keep_for) or (keep_for is None and st and st.get("stage") == "W" and st.get("status") == "queued"):
+            needed.update(hrrr.hours(e["start"], e["end"]))
+    n = 0
+    for t_ in hrrr.hours(mine["start"], mine["end"]):
+        if t_ in needed:
+            continue
+        while True:
+            p_ = hrrr.find(wdir, t_)[0]
+            if not p_:
+                break
+            try:
+                os.remove(p_); n += 1
+            except OSError:
+                break
+    return n
 
 
 def _fail_note(d, text):
@@ -1034,7 +1092,7 @@ def pump(name):
             if states[fid]:
                 continue
             e = by[fid]
-            miss = hrrr.missing(wdir, e["start"], e["end"])
+            miss = hrrr.missing(wdir, e["start"], e["end"]) if int(cfg["keep_weather"]) else []
             if miss:
                 waiting[fid] = f"weather files missing for {len(miss)} hours (wrf-batch weather {name})"; continue
             b = budget(name)
@@ -1206,7 +1264,7 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("plan"); p.add_argument("sheet"); p.add_argument("--name"); p.add_argument("--conf"); p.add_argument("--set", action="append")
     p = sub.add_parser("weather"); p.add_argument("name"); p.add_argument("--only"); p.add_argument("--check", action="store_true")
-    p.add_argument("--verify", action="store_true"); p.add_argument("--force", action="store_true"); p.add_argument("--jobs", type=int, default=4)
+    p.add_argument("--verify", action="store_true"); p.add_argument("--remove", action="store_true"); p.add_argument("--keep", default=""); p.add_argument("--force", action="store_true"); p.add_argument("--jobs", type=int, default=4)
     p = sub.add_parser("submit"); p.add_argument("name"); p.add_argument("--budget", type=float); p.add_argument("--only")
     p.add_argument("--include-review", action="store_true"); p.add_argument("--max-active", type=int); p.add_argument("--dry-run", action="store_true")
     p = sub.add_parser("status"); p.add_argument("name", nargs="?")

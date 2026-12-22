@@ -141,7 +141,7 @@
 <tr>
 <td><strong>W</strong> weather and maps</td>
 <td>1 core, a few hours</td>
-<td>Cuts the fuel map and terrain to the fire's grid (geogrid), then turns each hour of weather into model input (ungrib, metgrid), six hours at a time on the node's local disk</td>
+<td>Downloads the fire's hourly weather, cuts the fuel map and terrain to the fire's grid (geogrid), then turns each hour of weather into model input (ungrib, metgrid), six hours at a time on the node's local disk</td>
 <td>Gates A and B</td>
 </tr>
 <tr>
@@ -192,6 +192,7 @@
 <h2 id="what-is-kept-and-what-is-removed">What is kept and what is removed</h2>
 <ul>
 <li>Nothing of yours is deleted. <code>retry</code> keeps the failed attempt's check results, inputs and logs beside the new ones, with the time in their names.</li>
+<li>A fire's downloaded weather files are removed once its inputs are made and checked (they can be downloaded again, and the checksum list keeps a line for each). <code>keep_weather = 1</code> keeps them.</li>
 <li>Two kinds of the model's own working files are removed, because they are large and only useful while a fire runs: saved states older than the two newest, and the output file of the two-minute test run. <code>keep_restarts = 0</code> and <code>keep_test_output = 1</code> keep them.</li>
 </ul>
 <h2 id="the-record-of-who-ran-what">The record of who ran what</h2>

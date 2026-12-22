@@ -25,7 +25,7 @@ The plan is saved as `plan.json` (what the jobs read), `plan.csv` (for you) and 
 
 | Job | Cores, time | What it does | Then checked by |
 | --- | --- | --- | --- |
-| **W** weather and maps | 1 core, a few hours | Cuts the fuel map and terrain to the fire's grid (geogrid), then turns each hour of weather into model input (ungrib, metgrid), six hours at a time on the node's local disk | Gates A and B |
+| **W** weather and maps | 1 core, a few hours | Downloads the fire's hourly weather, cuts the fuel map and terrain to the fire's grid (geogrid), then turns each hour of weather into model input (ungrib, metgrid), six hours at a time on the node's local disk | Gates A and B |
 | **P** start files and test run | 1 node, under an hour | Builds the model's start files (real.exe), then runs two simulated minutes of the model | Gates C and D |
 | **X** the simulation | 1 to 24 nodes, hours to days | Runs the model for the whole window | Gate E |
 
@@ -74,6 +74,7 @@ Weather files are shared by all batches, so a fire in two batches is downloaded 
 ## What is kept and what is removed
 
 - Nothing of yours is deleted. `retry` keeps the failed attempt's check results, inputs and logs beside the new ones, with the time in their names.
+- A fire's downloaded weather files are removed once its inputs are made and checked (they can be downloaded again, and the checksum list keeps a line for each). `keep_weather = 1` keeps them.
 - Two kinds of the model's own working files are removed, because they are large and only useful while a fire runs: saved states older than the two newest, and the output file of the two-minute test run. `keep_restarts = 0` and `keep_test_output = 1` keep them.
 
 ## The record of who ran what

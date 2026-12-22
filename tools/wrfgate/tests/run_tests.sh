@@ -53,7 +53,7 @@ OBJECTID,FIRE_NAME,YEAR_,GIS_ACRES,Ignition_Lat,Ignition_Lon,Sim_Start_T0,Sim_En
 CSV
 python3 "$HERE/fake/make_static.py" 34.5,-118.5,9 35.1,-119.2,9 36.2,-120.1,9 37.0,-121.0,9 38.0,-122.0,9 39.0,-122.5,9 33.7,-116.8,9 34.9,-117.4,9 \
   35.6,-118.3,9 36.6,-119.4,9 36.9,-119.9,9 36.95,-119.8,9 40.0,-123.0,9,noterrain 34.2,-118.1,9 || exit 1
-SET="--set min_fire_cells=55 --set max_sim_hours=6 --set restart_minutes=60 --set history_minutes=30 --set max_active=4"
+SET="--set keep_weather=1 --set min_fire_cells=55 --set max_sim_hours=6 --set restart_minutes=60 --set history_minutes=30 --set max_active=4"
 
 echo "== 1. plan"
 wrf-batch plan "$T/work/fires.csv" --name T1 $SET > "$T/work/plan.out" 2>&1; ok "plan runs" "[ $? -eq 0 ]"
@@ -155,6 +155,21 @@ ok "weather files locked and listed" "[ \$(wc -l < $W/MANIFEST.sha256) -ge 10 ] 
 ok "verify passes on untouched files" "wrf-batch weather T1 --only ALPHA_2024 --verify | grep -q ' 0 changed'"
 F=$(find $W -name 'hrrr.t20z.wrfprsf00.grib2' -path '*20240710*'); chmod u+w $F; printf x | dd of=$F bs=1 seek=5 conv=notrunc 2>/dev/null
 ok "verify catches a changed file" "wrf-batch weather T1 --only ALPHA_2024 --verify | grep -q CHANGED"
+
+echo "== 4c. weather on demand: downloaded by the fire's first job, removed after its checks"
+W=$WRF_ROOT/inputs/weather/hrrr
+wrf-batch plan "$T/work/fires.csv" --name T3 $SET --set keep_weather=0 > /dev/null 2>&1
+wrf-batch weather T3 --remove --keep ALPHA_2024 > "$T/work/rm.out" 2>&1
+ok "remove keeps the named fire's weather" "[ \$(find $W -path '*2024071*' -name '*.grib2' | wc -l) -eq 10 ] && [ \$(find $W -path '*20230802*' -name '*.grib2' | wc -l) -eq 0 ]"
+wrf-batch weather T3 --remove > /dev/null 2>&1; ok "remove takes the rest" "[ \$(find $W -path '*2024071*' -name '*.grib2' | wc -l) -eq 0 ] && [ -s $W/MANIFEST.sha256 ]"
+echo "FAKE_CURL_FAIL=1" > $FAKE_SLURM/env/W_BRAVO_2023; rm -f $FAKE_SLURM/env/X_BRAVO_2023
+wrf-batch submit T3 --budget 100000 --only ALPHA_2024,BRAVO_2023 > /dev/null 2>&1; drain > /dev/null 2>&1
+ok "fire downloads its own weather and finishes" "[ \$(st T3 ALPHA_2024 status) = done ]"
+ok "its weather is removed after the checks" "[ \$(find $W -path '*2024071*' -name '*.grib2' | wc -l) -eq 0 ] && grep -q 'weather files no longer needed were removed' $WRF_ROOT/batches/T3/fires/ALPHA_2024/logs/W_*.out"
+ok "no network on the node -> clear note" "[ \$(st T3 BRAVO_2023 status) = failed ] && st T3 BRAVO_2023 detail | grep -q 'could not be downloaded'"
+rm $FAKE_SLURM/env/W_BRAVO_2023; wrf-batch weather T3 --only BRAVO_2023 > /dev/null 2>&1; wrf-batch retry T3 BRAVO_2023 > /dev/null 2>&1; drain > /dev/null 2>&1
+ok "login-node download then retry works" "[ \$(st T3 BRAVO_2023 status) = done ]"
+weather 2024-07-10_18 2024-07-11_03
 
 echo "== 5. budget, stop, lost follower"
 wrf-batch plan "$T/work/fires.csv" --name T2 $SET > /dev/null 2>&1

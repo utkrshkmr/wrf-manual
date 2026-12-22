@@ -37,6 +37,7 @@ SETTINGS = [
     ("fuel_releases", "2016,2022,2023,2024,2025", "releases assumed when that folder cannot be listed"),
     ("terrain_layer", "static/elevation/CA_1s", "fine elevation map for the fire area"),
     ("weather_dir", "inputs/weather/hrrr", "where the HRRR weather files are kept"),
+    ("keep_weather", 0, "0: each fire downloads its own weather when its first job starts, and the files are removed once its inputs pass their checks; 1: weather is downloaded beforehand with wrf-batch weather and kept"),
     ("base_namelist", "", "the model settings every fire starts from; blank = the release's templates/namelist.input"),
     ("namelist_fire", "", "the fuel table (namelist.fire) copied into every run; blank = the release's templates/namelist.fire.sb40 (WRF's own values, with code 204 allowed); none = no file"),
     ("bounds", "32.0,42.2,-125.0,-114.0", "south,north,west,east: an ignition outside this box is blocked"),

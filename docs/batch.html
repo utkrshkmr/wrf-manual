@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Run a sheet of fires · WRF-Fire Manual</title>
-<meta name="description" content="Four commands. The first two cost nothing and can be repeated as often as you like; the third starts the runs; the fourth shows where every fire is.">
+<meta name="description" content="A folder, a sheet and three commands: plan costs nothing and can be repeated as often as you like, submit starts the runs, and status shows where every fire is.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -58,8 +58,8 @@
 <article class="page">
 <p class="kicker">Step 2</p>
 <h1>Run a sheet of fires</h1>
-<p class="lead">Four commands. The first two cost nothing and can be repeated as often as you like; the third starts the runs; the fourth shows where every fire is.</p>
-<nav class="toc"><b>On this page</b><ul><li><a href="#before-you-start">Before you start</a></li><li><a href="#0-make-a-folder-for-the-batch-and-put-the-sheet-in-it">0. Make a folder for the batch and put the sheet in it</a></li><li><a href="#1-plan">1. Plan</a></li><li><a href="#2-get-the-weather-and-lock-it">2. Get the weather, and lock it</a></li><li><a href="#3-submit">3. Submit</a></li><li><a href="#4-follow-it">4. Follow it</a></li><li><a href="#where-the-results-are">Where the results are</a></li><li><a href="#all-the-commands">All the commands</a></li></ul></nav>
+<p class="lead">A folder, a sheet and three commands: plan costs nothing and can be repeated as often as you like, submit starts the runs, and status shows where every fire is.</p>
+<nav class="toc"><b>On this page</b><ul><li><a href="#before-you-start">Before you start</a></li><li><a href="#0-make-a-folder-for-the-batch-and-put-the-sheet-in-it">0. Make a folder for the batch and put the sheet in it</a></li><li><a href="#1-plan">1. Plan</a></li><li><a href="#2-weather-nothing-to-do">2. Weather: nothing to do</a></li><li><a href="#3-submit">3. Submit</a></li><li><a href="#4-follow-it">4. Follow it</a></li><li><a href="#where-the-results-are">Where the results are</a></li><li><a href="#all-the-commands">All the commands</a></li></ul></nav>
 <h2 id="before-you-start">Before you start</h2>
 <ul>
 <li>You have done <a href="start.html">Set up</a> once.</li>
@@ -112,18 +112,15 @@ Review:
 <pre><code class="language-bash">wrf-batch plan myfires --set max_sim_hours=24
 </code></pre>
 <p>All such knobs are on the <a href="settings.html">Settings</a> page.</p>
-<h2 id="2-get-the-weather-and-lock-it">2. Get the weather, and lock it</h2>
-<pre><code class="language-bash">wrf-batch weather myfires
-</code></pre>
-<p>It downloads the hourly weather files (NOAA's HRRR archive) for every runnable fire, four at a time. It first says how many files and how many gigabytes, and how much room there is, and stops if there is not enough. Files already there are skipped, so it can be stopped and started again.</p>
-<p>Each file is made read-only as soon as it is complete, and its size and checksum are written to a list, so the weather every fire was run with can be proven unchanged later:</p>
+<h2 id="2-weather-nothing-to-do">2. Weather: nothing to do</h2>
+<p>Each fire downloads its own hourly weather files (NOAA's HRRR archive) when its first job starts, and removes them once its model inputs have been made and have passed their checks. Weather is about 0.4 GB per simulated hour, so keeping it for a whole sheet takes more room than most projects have; this way only the fires being prepared hold any.</p>
+<p>Every file is still recorded, with its size and checksum, as it arrives:</p>
 <pre><code class="language-text">/projects/academic/negarkhodoe/wrf/inputs/weather/hrrr/MANIFEST.sha256
 </code></pre>
-<p>For a few fires the download takes minutes. For a large sheet it takes hours, so start it inside <code>tmux</code>, which keeps it going if your connection drops:</p>
-<pre><code class="language-bash">tmux new -s weather
-wrf-batch weather myfires
+<p>If a fire stops with <em>weather could not be downloaded … from the node this job ran on</em>, the cluster node had no way out to the archive. Download that fire's weather from the login node and start it again:</p>
+<pre><code class="language-bash">wrf-batch weather myfires --only CANYON_2025
+wrf-batch retry myfires CANYON_2025
 </code></pre>
-<p>Leave it with <code>Ctrl-b</code> then <code>d</code>, and come back with <code>tmux attach -t weather</code>.</p>
 <div class="tbl"><table>
 <thead>
 <tr>
@@ -133,16 +130,23 @@ wrf-batch weather myfires
 </thead>
 <tbody>
 <tr>
-<td>see how much is left, without downloading</td>
+<td>see which weather files are here now</td>
 <td><code>wrf-batch weather myfires --check</code></td>
 </tr>
 <tr>
-<td>check every file against the list of checksums</td>
-<td><code>wrf-batch weather myfires --verify</code></td>
+<td>download beforehand, from the login node</td>
+<td><code>wrf-batch weather myfires</code> or add <code>--only FIRE1,FIRE2</code></td>
+</tr>
+<tr>
+<td>remove the batch's weather files</td>
+<td><code>wrf-batch weather myfires --remove</code> (add <code>--keep FIRE1,FIRE2</code> to spare some)</td>
+</tr>
+<tr>
+<td>keep weather instead of removing it</td>
+<td>plan with <code>--set keep_weather=1</code></td>
 </tr>
 </tbody>
 </table></div>
-<p>A fire whose weather is not complete is not started; it waits and starts by itself once the files are there.</p>
 <h2 id="3-submit">3. Submit</h2>
 <p>Start with two or three fires, to see the whole chain work before spending on the rest:</p>
 <pre><code class="language-bash">wrf-batch submit myfires --budget 20000 --only CANYON_2025,LONG_2024

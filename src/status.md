@@ -63,7 +63,7 @@ It starts the step that stopped, not the whole fire, and a simulation continues 
 
 | Note | What happened | What to do |
 | --- | --- | --- |
-| weather files missing for N hours | Some hours were not downloaded, or NOAA's archive did not have them when you tried | `wrf-batch weather myfires`, then nothing: the fire starts by itself |
+| weather could not be downloaded for N hours from the node this job ran on | The cluster node could not reach NOAA's archive, or the archive lacks those hours | `wrf-batch weather myfires --only FIRE` on the login node, then `wrf-batch retry myfires FIRE` |
 | would go over the budget | Starting this fire would exceed the budget | `wrf-batch submit myfires --budget BIGGER` |
 | the next job needs N core-hours; the batch has M left | The test run showed the simulation costs more than the batch has left | Raise the budget as above, then `wrf-batch retry myfires FIRE` |
 | weather and map files failed their checks: A… | The inputs are wrong on their own: missing hours, no fuel under the fire, ignition on water or bare ground | Read the check's sentence. An ignition on an unburnable cell usually means the coordinates are slightly off |

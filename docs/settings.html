@@ -248,6 +248,11 @@ wrf-batch plan myfires --set max_sim_hours=24 --set history_minutes=30
 <td>Where the HRRR weather files are kept</td>
 </tr>
 <tr>
+<td><code>keep_weather</code></td>
+<td><code>0</code></td>
+<td>0: each fire downloads its own weather when its first job starts, and the files are removed once its inputs pass their checks; 1: weather is downloaded beforehand with wrf-batch weather and kept</td>
+</tr>
+<tr>
 <td><code>base_namelist</code></td>
 <td>(blank)</td>
 <td>The model settings every fire starts from; blank = the release's templates/namelist.input</td>
