@@ -230,7 +230,7 @@ tail -40 /projects/academic/negarkhodoe/wrf/batches/NAME/fires/FIRE/run/rsl.erro
 | reached … after 3 jobs, the most allowed | very slow fire | `retry` gives one more job; for the future give it `Sim_Hours` |
 | stopped early: the fire reached the edge of its area | the fire outgrew its simulated area | output so far is good; for the rest, give a larger extent in the sheet and run it in a new batch |
 
-`retry` restarts only the step that stopped, and a simulation resumes from its last saved state. `wrf-batch retry NAME --status failed` (or `stopped`) does it for every fire in that state. `wrf-batch stop NAME FIRE` cancels one fire; `wrf-batch stop NAME` the whole batch.
+`retry` restarts only the step that stopped, and a simulation resumes from its last saved state. `wrf-batch retry NAME --status failed` (or `stopped`, or `all` for both) does it for every such fire; they take their turn, 20 at a time, shown as `waiting` until a place is free. `wrf-batch stop NAME FIRE` cancels one fire; `wrf-batch stop NAME` the whole batch.
 
 ## Step 7: results
 

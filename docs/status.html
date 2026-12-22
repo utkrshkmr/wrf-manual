@@ -251,7 +251,7 @@ BRIDGE_2024     -                            waiting  -         -              -
 <pre><code class="language-text">/projects/academic/negarkhodoe/wrf/batches/myfires/fires/CRANSTON_2018/gates/GATES.txt
 /projects/academic/negarkhodoe/wrf/batches/myfires/fires/CRANSTON_2018/logs/
 </code></pre>
-<p>To start every failed fire again in one go (or every <code>stopped</code> one):</p>
+<p>To start every failed fire again in one go (<code>--status stopped</code> for stopped ones, <code>--status all</code> for both). They take their turn, 20 at a time:</p>
 <pre><code class="language-bash">wrf-batch retry myfires --status failed
 </code></pre>
 <h2 id="stopping">Stopping</h2>

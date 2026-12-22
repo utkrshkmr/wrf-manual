@@ -670,7 +670,9 @@ def header(cfg, job, out, nodes=1, ntasks=1, hours=1.0, exclusive=False, mem=Non
     if mail and email and str(mail).upper() != "NONE":
         L += [f"#SBATCH --mail-user={email}", f"#SBATCH --mail-type={mail}"]
     L += [f"export WRF_ROOT={ROOT}"] + ([f"export WG_WRF_RUN={os.environ['WG_WRF_RUN']}"] if os.environ.get("WG_WRF_RUN") else [])
-    L += [f"source {HOME}/lib/wrfgate.sh", "wg_modules || exit 3", "export OMP_NUM_THREADS=1 UCX_LOG_LEVEL=error"]
+    cur = os.path.join(ROOT, "pipeline", "current")       # the installed release as it is when the job runs, so a fix reaches fires already going
+    home = cur if os.path.realpath(cur) == os.path.realpath(HOME) else HOME
+    L += [f"source {home}/lib/wrfgate.sh", "wg_modules || exit 3", "export OMP_NUM_THREADS=1 UCX_LOG_LEVEL=error"]
     return "\n".join(L) + "\n"
 
 
@@ -1403,8 +1405,18 @@ def pump(name):
         limit_active = int(b.get("max_active", cfg["max_active"]))
         wdir = planner.root_path(cfg["weather_dir"])
         states = {fid: state(name, fid) for fid in b.get("queue", [])}
-        active = sum(1 for s in states.values() if s and s.get("status") in ("queued", "new"))
+        active = sum(1 for e in fires if (state(name, e["id"]) or {}).get("status") in ("queued", "new"))
         waiting = {}
+        import types
+        again = list(b.get("retry_queue", []))
+        while again and active < limit_active:          # fires being started again come before new ones
+            fid = again.pop(0)
+            try:
+                jid = retry_one(types.SimpleNamespace(name=name, id=fid))
+                started.append((fid, jid)); active += 1 if jid else 0
+            except SystemExit as ex:
+                say(f"  {fid}: not started again: {ex}")
+            b = budget(name); b["retry_queue"] = list(again); save_budget(name, b)
         for fid in b.get("queue", []):
             if active >= limit_active:
                 break
@@ -1463,6 +1475,8 @@ def write_status(name, show_all=False):
         stage = s["stage"]
         label = f"{stage} {STAGES[stage]}" + (f" (job {s['segment']})" if stage == "X" and s.get("segment", 1) > 1 else "")
         stt = s["status"]
+        if e["id"] in b.get("retry_queue", []):
+            stt, s = "waiting", dict(s, detail="will be started again when a place is free")
         if stt == "queued":
             stt = js.get(str(s.get("job")), ("queued",))[0].lower()
         count[stt] = count.get(stt, 0) + 1
@@ -1502,6 +1516,8 @@ def cmd_status(a):
                 f"{sum(1 for s in sts if s and s['status'] == 'failed'):>7}  {d.get('planned', '')[:16]}")
         return
     heal(a.name)
+    if budget(a.name).get("retry_queue") or budget(a.name).get("queue"):
+        pump(a.name)                     # fill any free place (fires started under an older release do not do it themselves)
     txt = write_status(a.name, a.all)
     title(f"Status of batch {a.name}")
     say(pretty(txt))
@@ -1531,19 +1547,27 @@ def cmd_retry(a):
         raise SystemExit("name one fire (wrf-batch retry NAME FIRE) or a state (wrf-batch retry NAME --status failed)")
     title(f"Retry in batch {a.name}")
     if a.id:
-        return retry_one(a)
+        retry_one(a); write_status(a.name); return
     want = {x.strip().lower() for x in a.status.split(",")}
+    if "all" in want:
+        want = {"failed", "stopped"}
     if want - {"failed", "held", "stopped"}:
-        raise SystemExit("--status takes failed or stopped")
+        raise SystemExit("--status takes failed, stopped or all")
     cfg, fires = load_plan(a.name)
-    ids = [e["id"] for e in fires if (state(a.name, e["id"]) or {}).get("status") in want]
+    ids = [e["id"] for e in sorted(fires, key=lambda e: e.get("est_core_h", 0)) if (state(a.name, e["id"]) or {}).get("status") in want]
     if not ids:
         warn(f"no fire is {' or '.join(sorted(want))}")
-    for fid in ids:
-        try:
-            retry_one(types.SimpleNamespace(name=a.name, id=fid))
-        except SystemExit as ex:
-            bad(f"{fid}: {ex}")
+        return
+    with Lock(os.path.join(bdir(a.name), ".budget.lock")):        # they take their turn like any other fire, cheapest first
+        b = budget(a.name)
+        b["retry_queue"] = [f for f in b.get("retry_queue", []) if f not in ids] + ids
+        save_budget(a.name, b)
+    log("batch_retry_many", batch=a.name, status=",".join(sorted(want)), fires=len(ids))
+    started = pump(a.name)
+    b = budget(a.name)
+    left = len(b.get("retry_queue", []))
+    info(f"{len(ids)} fires to start again; {len(ids) - left} started now, {left} wait for a free place "
+         f"(at most {b.get('max_active', cfg['max_active'])} fires in progress at once)")
 
 
 def retry_one(a):
@@ -1583,7 +1607,7 @@ def retry_one(a):
         good(f"{a.id}: step {stage} ({STAGES[stage]}) submitted again as Slurm job {jid}; earlier results are kept beside the new ones")
     else:
         warn(f"{a.id}: step {stage} was not submitted: " + state(a.name, a.id).get("detail", ""))
-    write_status(a.name)
+    return jid
 
 
 def cmd_stop(a):
@@ -1592,11 +1616,12 @@ def cmd_stop(a):
     log("batch_stop", batch=a.name, fire=a.id or "ALL")
     title(f"Stop in batch {a.name}")
     n = 0
-    if not a.id:
-        with Lock(os.path.join(bdir(a.name), ".budget.lock")):
-            b = budget(a.name)
+    with Lock(os.path.join(bdir(a.name), ".budget.lock")):
+        b = budget(a.name)
+        b["retry_queue"] = [f for f in b.get("retry_queue", []) if a.id and f != a.id]
+        if not a.id:
             b["queue"] = [f for f in b.get("queue", []) if state(a.name, f)]
-            save_budget(a.name, b)
+        save_budget(a.name, b)
     if a.id and not state(a.name, a.id):
         with Lock(os.path.join(bdir(a.name), ".budget.lock")):
             b = budget(a.name)

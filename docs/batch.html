@@ -287,7 +287,7 @@ wrf-batch stop myfires
 wrf-batch retry myfires CANYON_2025
 wrf-batch retry myfires --status failed
 </code></pre>
-<p>The first cancels one fire, the second the whole batch; output written so far is kept. <code>retry</code> starts a stopped or failed fire again at the step where it stopped. With <code>--status failed</code> (or <code>stopped</code>) it does that for every fire in that state.</p>
+<p>The first cancels one fire, the second the whole batch; output written so far is kept. <code>retry</code> starts a stopped or failed fire again at the step where it stopped. With <code>--status failed</code>, <code>--status stopped</code> or <code>--status all</code> it does that for every such fire. They take their turn like any others: 20 run at a time, smallest first.</p>
 <h2 id="all-the-commands">All the commands</h2>
 <div class="tbl"><table>
 <thead>

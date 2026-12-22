@@ -218,6 +218,13 @@ wrf-batch submit T8 --email c@buffalo.edu --only ALPHA_2024 > /dev/null 2>&1; dr
 ok "no room on disk: the simulation is not started, with a clear note" "[ \$(st T8 ALPHA_2024 status) = failed ] && st T8 ALPHA_2024 detail | grep -q 'not enough disk space' && [ ! -e $WRF_ROOT/batches/T8/fires/ALPHA_2024/run/rsl.error.0000 ]"
 wrf-batch plan T8 --set min_free_gb=0 > /dev/null 2>&1; wrf-batch retry T8 --status failed > /dev/null 2>&1; drain > /dev/null 2>&1
 ok "after space is freed, retry runs it" "[ \$(st T8 ALPHA_2024 status) = done ]"
+wrf-batch plan "$T/work/fires.csv" --name T9 $SET --set keep_weather=0 --set max_active=1 > /dev/null 2>&1
+wrf-batch submit T9 --email c@buffalo.edu --rows 4-6 > /dev/null 2>&1; wrf-batch stop T9 > /dev/null 2>&1
+wrf-batch submit T9 --email c@buffalo.edu --rows 4-6 > /dev/null 2>&1; wrf-batch stop T9 > /dev/null 2>&1
+wrf-batch retry T9 --status all > "$T/work/r9.out" 2>&1
+ok "retry of many fires keeps to the limit of fires at once" "[ \$(python3 -c \"import json,glob; print(sum(json.load(open(f))['status']=='queued' for f in glob.glob('$WRF_ROOT/batches/T9/fires/*/state.json')))\") -le 1 ] && grep -q 'wait for a free place' $T/work/r9.out"
+wrf-batch submit T9 --email c@buffalo.edu --rows 4-6 > /dev/null 2>&1; drain > /dev/null 2>&1
+ok "and the rest follow by themselves" "[ \$(st T9 ALPHA_2024 status) = done ] && [ \$(st T9 BRAVO_2023 status) = done ] && [ \$(st T9 CHARLIE_2024 status) = done ]"
 weather 2024-07-10_18 2024-07-11_03
 
 echo "== 5. the active queue, mail, stop, lost follower"

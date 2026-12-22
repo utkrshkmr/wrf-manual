@@ -94,7 +94,7 @@ Every fire's folder has the full story:
 /projects/academic/negarkhodoe/wrf/batches/myfires/fires/CRANSTON_2018/logs/
 ```
 
-To start every failed fire again in one go (or every `stopped` one):
+To start every failed fire again in one go (`--status stopped` for stopped ones, `--status all` for both). They take their turn, 20 at a time:
 
 ```bash
 wrf-batch retry myfires --status failed

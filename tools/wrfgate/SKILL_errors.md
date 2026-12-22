@@ -30,7 +30,7 @@ In the commands, NAME is the batch (the folder name under `/projects/academic/ne
 | `no fire on row N` | `--rows` got a number that is not a row of the sheet | Use the ROW column of `wrf-batch plan NAME` |
 | `--rows: 'x' is not a row number` | `--rows` takes numbers and ranges only | Example: `--rows 12,20-25` |
 | `--status takes ready, review or all` | Wrong word after `--status` on `submit` | Use one of those three |
-| `--status takes failed or stopped` | Wrong word after `--status` on `retry` | Use one of those two |
+| `--status takes failed, stopped or all` | Wrong word after `--status` on `retry` | Use one of those three |
 | `--mail takes ALL …` | Wrong word after `--mail` | `ALL`, `NONE`, or a list from `BEGIN,END,FAIL` |
 | `blocked, not added: X` | You named a fire the plan marked blocked. It was not submitted; the others were | See section 2 for why it is blocked |
 | `no fire matched` | Your `--only`, `--rows` and `--status` together select nothing | Run with `--dry-run` and loosen the choice |
