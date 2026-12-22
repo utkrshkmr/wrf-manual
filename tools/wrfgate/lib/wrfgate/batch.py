@@ -1122,7 +1122,7 @@ def progress(run_dir):
     return _dt.datetime.strptime(m[-1], "%Y-%m-%d_%H:%M:%S") if m else None
 
 
-def write_status(name):
+def write_status(name, show_all=False):
     cfg, fires = load_plan(name)
     b = budget(name)
     sts = {e["id"]: state(name, e["id"]) for e in fires}
@@ -1130,6 +1130,7 @@ def write_status(name):
     L = [f"Batch {name}   {_dt.datetime.now():%Y-%m-%d %H:%M}   budget {spent(b):,.0f} of {b.get('limit', 0):,.0f} core-hours committed or used", ""]
     L.append(f"{'FIRE':<26} {'STAGE':<26} {'STATE':<10} {'JOB':<10} {'REACHED':<12} {'DONE':>5} {'GATES':<16} {'CORE-H':>8}  NOTE")
     count = {}
+    hidden = 0
     for e in fires:
         s = sts[e["id"]]
         d = fdir(name, e["id"])
@@ -1139,7 +1140,10 @@ def write_status(name):
             else:
                 kind, note = e["status"], " | ".join(e.get("blocked", []) + e.get("review", []))[:110] if e["status"] != "ready" else "not submitted"
             count[kind] = count.get(kind, 0) + 1
-            L.append(f"{e['id']:<26} {'-':<26} {kind:<10} {'-':<10} {'-':<12} {'-':>5} {'-':<16} {'-':>8}  {note}")
+            if show_all or kind == "waiting":
+                L.append(f"{e['id']:<26} {'-':<26} {kind:<10} {'-':<10} {'-':<12} {'-':>5} {'-':<16} {'-':>8}  {note}")
+            else:
+                hidden += 1
             continue
         stage = s["stage"]
         label = f"{stage} {STAGES[stage]}" + (f" (job {s['segment']})" if stage == "X" and s.get("segment", 1) > 1 else "")
@@ -1157,6 +1161,8 @@ def write_status(name):
         used = sum(b["fires"].get(e["id"], {}).values())
         L.append(f"{e['id']:<26} {label:<26} {stt:<10} {str(s.get('job', '-')):<10} {reached:<12} {pct:>5} {gates:<16} {used:>8,.0f}  {s.get('detail', '')[:140]}")
     L.insert(1, "  " + ", ".join(f"{k}: {v}" for k, v in sorted(count.items())))
+    if hidden:
+        L.append(f"({hidden} fires not submitted are not listed; see them with: wrf-batch status {name} --all)")
     L.append("")
     L.append("Gates: P pass, W warning, F fail, - not run yet. Details: batches/%s/fires/<FIRE>/gates/GATES.txt" % name)
     txt = "\n".join(L) + "\n"
@@ -1181,7 +1187,7 @@ def cmd_status(a):
                 f"{sum(1 for s in sts if s and s['status'] == 'failed'):>7}  {d.get('planned', '')[:16]}")
         return
     heal(a.name)
-    say(write_status(a.name))
+    say(write_status(a.name, a.all))
 
 
 def cmd_settings(a):
@@ -1267,7 +1273,7 @@ def main(argv=None):
     p.add_argument("--verify", action="store_true"); p.add_argument("--remove", action="store_true"); p.add_argument("--keep", default=""); p.add_argument("--force", action="store_true"); p.add_argument("--jobs", type=int, default=4)
     p = sub.add_parser("submit"); p.add_argument("name"); p.add_argument("--budget", type=float); p.add_argument("--only")
     p.add_argument("--include-review", action="store_true"); p.add_argument("--max-active", type=int); p.add_argument("--dry-run", action="store_true")
-    p = sub.add_parser("status"); p.add_argument("name", nargs="?")
+    p = sub.add_parser("status"); p.add_argument("name", nargs="?"); p.add_argument("--all", action="store_true")
     p = sub.add_parser("settings"); p.add_argument("name", nargs="?")
     p = sub.add_parser("retry"); p.add_argument("name"); p.add_argument("id")
     p = sub.add_parser("stop"); p.add_argument("name"); p.add_argument("id", nargs="?")

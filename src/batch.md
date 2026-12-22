@@ -163,7 +163,7 @@ LONG_2024     X simulation                done     26950098  07-17 00:00  100% A
 | download weather | `wrf-batch weather NAME` |
 | start fires | `wrf-batch submit NAME --budget CORE_HOURS` |
 | start only some | add `--only FIRE1,FIRE2` |
-| see every fire | `wrf-batch status NAME` |
+| see every fire that has been submitted | `wrf-batch status NAME` (add `--all` for the rest) |
 | see all batches | `wrf-batch status` |
 | start a stopped fire's step again | `wrf-batch retry NAME FIRE` |
 | cancel one fire, or the whole batch | `wrf-batch stop NAME FIRE` or `wrf-batch stop NAME` |
