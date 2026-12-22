@@ -122,7 +122,8 @@ TERRAIN_TEMPLATE = """name=ZSF
     df_dx=DZDXF
     df_dy=DZDYF
     smooth_option=smth-desmth_special; smooth_passes=1
-    halt_on_missing=yes
+    halt_on_missing=no
+    fill_missing=0
 {interp}
 {paths}
     subgrid=yes
