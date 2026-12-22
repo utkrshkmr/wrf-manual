@@ -29,7 +29,7 @@ wrf-batch status myfires
 | `submit` | Starts the fires. Each one then moves through its steps by itself | Yes, up to the budget you give |
 | `status` | One line per fire: where it is, how far the simulation has got, which checks passed, why it stopped | No |
 
-{{fig:batchflow|**What happens to each fire after `submit`.** Three jobs in a row, each followed by a check. The details are on [What happens to each fire](how.html).}}
+{{fig:batchflow|**What happens to each fire after `submit`.** Three jobs in a row, each followed by a check.}}
 
 ## What you get
 
@@ -42,10 +42,5 @@ For each fire that finishes, a folder with the model output and a record of ever
   gates/GATES.txt         every check and its result, in plain text
   fire.yaml               the fire's facts as the model was given them
 ```
-
-## More
-
-- [What happens to each fire](how.html) and [what each check tests](gates.html), for those who want the details.
-- The [research inputs](extend.html) you can change (fuel moisture, fuel maps, ignitions, terrain, coupling) and [how WRF-Fire works](env.html), program by program.
 
 The site and its code are at [github.com/utkrshkmr/wrf-manual](https://github.com/utkrshkmr/wrf-manual).

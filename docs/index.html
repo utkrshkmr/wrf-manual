@@ -28,30 +28,6 @@
 <h4>Help</h4><ol>
 <li><a href="skill.html"><span class="n">5</span><span>AI chat helper</span></a></li>
 </ol>
-<h4>How it works</h4><ol>
-<li><a href="how.html"><span class="n">6</span><span>What happens to each fire</span></a></li>
-<li><a href="gates.html"><span class="n">7</span><span>What each check tests</span></a></li>
-</ol>
-<h4>Advanced: research inputs</h4><ol>
-<li><a href="extend.html"><span class="n">8</span><span>Where each change goes</span></a></li>
-<li><a href="moisture.html"><span class="n">9</span><span>Fuel moisture</span></a></li>
-<li><a href="fuelmap.html"><span class="n">10</span><span>The fuel map</span></a></li>
-<li><a href="fuelprops.html"><span class="n">11</span><span>How a fuel type burns</span></a></li>
-<li><a href="ignitions.html"><span class="n">12</span><span>Ignitions and perimeters</span></a></li>
-<li><a href="terrain.html"><span class="n">13</span><span>Terrain and slope</span></a></li>
-<li><a href="coupling.html"><span class="n">14</span><span>Fire and atmosphere</span></a></li>
-</ol>
-<h4>WRF mechanics</h4><ol>
-<li><a href="env.html"><span class="n">15</span><span>Environment and data</span></a></li>
-<li><a href="domain.html"><span class="n">16</span><span>Domain design</span></a></li>
-<li><a href="geogrid.html"><span class="n">17</span><span>Static data (geogrid)</span></a></li>
-<li><a href="ungrib.html"><span class="n">18</span><span>Weather (ungrib)</span></a></li>
-<li><a href="metgrid.html"><span class="n">19</span><span>Merge (metgrid)</span></a></li>
-<li><a href="real.html"><span class="n">20</span><span>real.exe and namelist.input</span></a></li>
-<li><a href="fire.html"><span class="n">21</span><span>The fire model</span></a></li>
-<li><a href="run.html"><span class="n">22</span><span>Running it on Slurm</span></a></li>
-<li><a href="reference.html"><span class="n">23</span><span>Reference and failures</span></a></li>
-</ol>
 <button type="button" class="theme-btn" onclick="toggleTheme()">Light / dark</button>
 </nav>
 <main>
@@ -129,7 +105,7 @@ wrf-batch status myfires
 <rect x="20" y="190" width="150" height="216" rx="10" class="box-green"/>
 <text x="34" y="214" class="t-name">Budget</text><text x="34" y="236" class="t-small">You give the most</text><text x="34" y="252" class="t-small">core-hours the batch</text><text x="34" y="268" class="t-small">may use. A run that</text><text x="34" y="284" class="t-small">would go over it is</text><text x="34" y="300" class="t-small">held, not submitted.</text>
 <text x="34" y="330" class="t-name">Queue</text><text x="34" y="352" class="t-small">At most 10 fires are</text><text x="34" y="368" class="t-small">in progress at once;</text><text x="34" y="384" class="t-small">the rest start as</text><text x="34" y="400" class="t-small">others finish.</text>
-</svg></div><figcaption><strong>What happens to each fire after <code>submit</code>.</strong> Three jobs in a row, each followed by a check. The details are on <a href="how.html">What happens to each fire</a>.</figcaption></figure>
+</svg></div><figcaption><strong>What happens to each fire after <code>submit</code>.</strong> Three jobs in a row, each followed by a check.</figcaption></figure>
 
 <h2 id="what-you-get">What you get</h2>
 <p>For each fire that finishes, a folder with the model output and a record of every check:</p>
@@ -139,11 +115,6 @@ wrf-batch status myfires
   gates/GATES.txt         every check and its result, in plain text
   fire.yaml               the fire's facts as the model was given them
 </code></pre>
-<h2 id="more">More</h2>
-<ul>
-<li><a href="how.html">What happens to each fire</a> and <a href="gates.html">what each check tests</a>, for those who want the details.</li>
-<li>The <a href="extend.html">research inputs</a> you can change (fuel moisture, fuel maps, ignitions, terrain, coupling) and <a href="env.html">how WRF-Fire works</a>, program by program.</li>
-</ul>
 <p>The site and its code are at <a href="https://github.com/utkrshkmr/wrf-manual">github.com/utkrshkmr/wrf-manual</a>.</p>
 <nav class="pager"><span></span><a class="next" href="start.html"><small>Next</small>Set up (once)</a></nav>
 <footer class="foot">Checked against the WRF 4.6.0 and WPS 4.6 source. Built from <code>src/index.md</code>.</footer>

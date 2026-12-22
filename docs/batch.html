@@ -28,30 +28,6 @@
 <h4>Help</h4><ol>
 <li><a href="skill.html"><span class="n">5</span><span>AI chat helper</span></a></li>
 </ol>
-<h4>How it works</h4><ol>
-<li><a href="how.html"><span class="n">6</span><span>What happens to each fire</span></a></li>
-<li><a href="gates.html"><span class="n">7</span><span>What each check tests</span></a></li>
-</ol>
-<h4>Advanced: research inputs</h4><ol>
-<li><a href="extend.html"><span class="n">8</span><span>Where each change goes</span></a></li>
-<li><a href="moisture.html"><span class="n">9</span><span>Fuel moisture</span></a></li>
-<li><a href="fuelmap.html"><span class="n">10</span><span>The fuel map</span></a></li>
-<li><a href="fuelprops.html"><span class="n">11</span><span>How a fuel type burns</span></a></li>
-<li><a href="ignitions.html"><span class="n">12</span><span>Ignitions and perimeters</span></a></li>
-<li><a href="terrain.html"><span class="n">13</span><span>Terrain and slope</span></a></li>
-<li><a href="coupling.html"><span class="n">14</span><span>Fire and atmosphere</span></a></li>
-</ol>
-<h4>WRF mechanics</h4><ol>
-<li><a href="env.html"><span class="n">15</span><span>Environment and data</span></a></li>
-<li><a href="domain.html"><span class="n">16</span><span>Domain design</span></a></li>
-<li><a href="geogrid.html"><span class="n">17</span><span>Static data (geogrid)</span></a></li>
-<li><a href="ungrib.html"><span class="n">18</span><span>Weather (ungrib)</span></a></li>
-<li><a href="metgrid.html"><span class="n">19</span><span>Merge (metgrid)</span></a></li>
-<li><a href="real.html"><span class="n">20</span><span>real.exe and namelist.input</span></a></li>
-<li><a href="fire.html"><span class="n">21</span><span>The fire model</span></a></li>
-<li><a href="run.html"><span class="n">22</span><span>Running it on Slurm</span></a></li>
-<li><a href="reference.html"><span class="n">23</span><span>Reference and failures</span></a></li>
-</ol>
 <button type="button" class="theme-btn" onclick="toggleTheme()">Light / dark</button>
 </nav>
 <main>
@@ -59,13 +35,13 @@
 <p class="kicker">Step 2</p>
 <h1>Run a sheet of fires</h1>
 <p class="lead">A folder, a sheet and three commands: plan costs nothing and can be repeated as often as you like, submit starts the runs, and status shows where every fire is.</p>
-<nav class="toc"><b>On this page</b><ul><li><a href="#before-you-start">Before you start</a></li><li><a href="#0-make-a-folder-for-the-batch-and-put-the-sheet-in-it">0. Make a folder for the batch and put the sheet in it</a></li><li><a href="#1-plan">1. Plan</a></li><li><a href="#2-weather-nothing-to-do">2. Weather: nothing to do</a></li><li><a href="#3-submit">3. Submit</a></li><li><a href="#4-follow-it">4. Follow it</a></li><li><a href="#where-the-results-are">Where the results are</a></li><li><a href="#all-the-commands">All the commands</a></li></ul></nav>
+<nav class="toc"><b>On this page</b><ul><li><a href="#before-you-start">Before you start</a></li><li><a href="#1-make-a-folder-for-the-batch-and-put-the-sheet-in-it">1. Make a folder for the batch and put the sheet in it</a></li><li><a href="#2-plan">2. Plan</a></li><li><a href="#3-submit">3. Submit</a></li><li><a href="#4-follow-it">4. Follow it</a></li><li><a href="#where-the-results-are">Where the results are</a></li><li><a href="#weather-nothing-to-do">Weather: nothing to do</a></li><li><a href="#stopping-and-starting-again">Stopping, and starting again</a></li><li><a href="#all-the-commands">All the commands</a></li></ul></nav>
 <h2 id="before-you-start">Before you start</h2>
 <ul>
 <li>You have done <a href="start.html">Set up</a> once.</li>
 <li>Your sheet is an Excel file (<code>.xlsx</code>) or a <code>.csv</code> with one fire per row and a header row. It needs at least a name, the ignition latitude and longitude, and the ignition time. <a href="sheet.html">What the sheet needs</a> lists every column.</li>
 </ul>
-<h2 id="0-make-a-folder-for-the-batch-and-put-the-sheet-in-it">0. Make a folder for the batch and put the sheet in it</h2>
+<h2 id="1-make-a-folder-for-the-batch-and-put-the-sheet-in-it">1. Make a folder for the batch and put the sheet in it</h2>
 <p>Every batch has its own folder, and the folder's name is the batch's name. Make a new one, with a name of letters, digits and underscores, and put the sheet in it (one sheet per folder; any file name):</p>
 <pre><code class="language-bash">mkdir /projects/academic/negarkhodoe/wrf/batches/myfires
 </code></pre>
@@ -74,24 +50,24 @@
 <pre><code class="language-bash">mkdir /projects/academic/negarkhodoe/wrf/batches/labfires
 cp /projects/academic/negarkhodoe/wrf/pipeline/current/examples/lab_fires.csv /projects/academic/negarkhodoe/wrf/batches/labfires/lab_fires.csv
 </code></pre>
-<h2 id="1-plan">1. Plan</h2>
+<h2 id="2-plan">2. Plan</h2>
 <pre><code class="language-bash">wrf-batch plan myfires
 </code></pre>
 <p>Nothing is run. It finds the sheet in the folder and prints a summary like this:</p>
 <pre><code class="language-text">Batch myfires: 75 fires in the sheet
 
-  ready     61   can be submitted
+  ready     59   can be submitted
   review     7   runnable, but someone should look first (submit them with --include-review)
-  blocked    7   cannot run as the sheet stands
+  blocked    9   cannot run as the sheet stands
 
-For the 68 runnable fires (upper estimates, before any test run):
-  simulated time     3,297 h in all; longest 75 h
-  compute            about 976,646 core-hours; largest single fire 65,263
-  output             about 9.7 TB of history files
-  weather            2,785 hourly files, about 1.11 TB; 2,785 of them not downloaded yet
-  fuel maps          LF2016: 41, LF2022: 2, LF2023: 16, LF2024: 9
-  cut short          28 fires run for 72 h after ignition instead of the sheet's longer window
-  older fuel map     26 fires use a fuel map older than the release just before them
+For the 66 runnable fires (upper estimates, before any test run):
+  simulated time     3,147 h in all; longest 75 h
+  compute            about 881,238 core-hours; largest single fire 65,263
+  output             about 8.7 TB of history files
+  weather            2,683 hourly files, about 1.07 TB (each fire downloads its own when it starts and removes it after)
+  fuel maps          LF2016: 39, LF2022: 2, LF2023: 16, LF2024: 9
+  cut short          26 fires run for 72 h after ignition instead of the sheet's longer window
+  older fuel map     25 fires use a fuel map older than the release just before them
 
 Blocked:
   PARK_2024      row 58   fire area 1729 x 1729 cells (173 x 173 km) is over the limit of 811: give the fire's extent in the sheet, ...
@@ -102,7 +78,7 @@ Review:
 <ol>
 <li><strong>Blocked and review.</strong> Each line says which row and why. <a href="sheet.html#when-a-row-is-blocked-or-set-aside-for-review">What the sheet needs</a> says what to do about each reason. Fix the sheet and run <code>plan</code> again; it replaces the plan.</li>
 <li><strong>Compute.</strong> This is the most the batch should need, in core-hours. You will give a budget in step 3.</li>
-<li><strong>Output and weather.</strong> Check there is room for them.</li>
+<li><strong>Output.</strong> Check the project folder has room for it. <code>df -h /projects/academic/negarkhodoe</code> shows what is free. If it does not fit, simulate fewer hours, save pictures less often (<code>--set history_minutes=30</code>), or submit the fires a few at a time.</li>
 </ol>
 <p>The same summary is saved as <code>PLAN.txt</code>, and the full plan, one line per fire, as <code>plan.csv</code> (it opens in Excel):</p>
 <pre><code class="language-text">/projects/academic/negarkhodoe/wrf/batches/myfires/PLAN.txt
@@ -112,41 +88,6 @@ Review:
 <pre><code class="language-bash">wrf-batch plan myfires --set max_sim_hours=24
 </code></pre>
 <p>All such knobs are on the <a href="settings.html">Settings</a> page.</p>
-<h2 id="2-weather-nothing-to-do">2. Weather: nothing to do</h2>
-<p>Each fire downloads its own hourly weather files (NOAA's HRRR archive) when its first job starts, and removes them once its model inputs have been made and have passed their checks. Weather is about 0.4 GB per simulated hour, so keeping it for a whole sheet takes more room than most projects have; this way only the fires being prepared hold any.</p>
-<p>Every file is still recorded, with its size and checksum, as it arrives:</p>
-<pre><code class="language-text">/projects/academic/negarkhodoe/wrf/inputs/weather/hrrr/MANIFEST.sha256
-</code></pre>
-<p>If a fire stops with <em>weather could not be downloaded … from the node this job ran on</em>, the cluster node had no way out to the archive. Download that fire's weather from the login node and start it again:</p>
-<pre><code class="language-bash">wrf-batch weather myfires --only CANYON_2025
-wrf-batch retry myfires CANYON_2025
-</code></pre>
-<div class="tbl"><table>
-<thead>
-<tr>
-<th>To</th>
-<th>Type</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>see which weather files are here now</td>
-<td><code>wrf-batch weather myfires --check</code></td>
-</tr>
-<tr>
-<td>download beforehand, from the login node</td>
-<td><code>wrf-batch weather myfires</code> or add <code>--only FIRE1,FIRE2</code></td>
-</tr>
-<tr>
-<td>remove the batch's weather files</td>
-<td><code>wrf-batch weather myfires --remove</code> (add <code>--keep FIRE1,FIRE2</code> to spare some)</td>
-</tr>
-<tr>
-<td>keep weather instead of removing it</td>
-<td>plan with <code>--set keep_weather=1</code></td>
-</tr>
-</tbody>
-</table></div>
 <h2 id="3-submit">3. Submit</h2>
 <p>Start with two or three fires, to see the whole chain work before spending on the rest:</p>
 <pre><code class="language-bash">wrf-batch submit myfires --budget 20000 --only CANYON_2025,LONG_2024
@@ -182,6 +123,47 @@ LONG_2024     X simulation                done     26950098  07-17 00:00  100% A
     fire.yaml             the fire's facts as the model was given them
     logs/                 what each job printed
 </code></pre>
+<h2 id="weather-nothing-to-do">Weather: nothing to do</h2>
+<p>Each fire downloads its own hourly weather files (NOAA's HRRR archive) when its first job starts, and removes them once its model inputs have been made and have passed their checks. Weather is about 0.4 GB per simulated hour, so keeping it for a whole sheet takes more room than most projects have; this way only the fires being prepared hold any.</p>
+<p>Every file is still recorded, with its size and checksum, as it arrives:</p>
+<pre><code class="language-text">/projects/academic/negarkhodoe/wrf/inputs/weather/hrrr/MANIFEST.sha256
+</code></pre>
+<p>If a fire stops with <em>weather could not be downloaded … from the node this job ran on</em>, the cluster node had no way out to the archive. Download that fire's weather from the login node and start it again:</p>
+<pre><code class="language-bash">wrf-batch weather myfires --only CANYON_2025
+wrf-batch retry myfires CANYON_2025
+</code></pre>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>To</th>
+<th>Type</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>see which weather files are here now</td>
+<td><code>wrf-batch weather myfires --check</code></td>
+</tr>
+<tr>
+<td>download beforehand, from the login node</td>
+<td><code>wrf-batch weather myfires</code> or add <code>--only FIRE1,FIRE2</code></td>
+</tr>
+<tr>
+<td>remove the batch's weather files</td>
+<td><code>wrf-batch weather myfires --remove</code> (add <code>--keep FIRE1,FIRE2</code> to spare some)</td>
+</tr>
+<tr>
+<td>keep weather instead of removing it</td>
+<td>plan with <code>--set keep_weather=1</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="stopping-and-starting-again">Stopping, and starting again</h2>
+<pre><code class="language-bash">wrf-batch stop myfires CANYON_2025
+wrf-batch stop myfires
+wrf-batch retry myfires CANYON_2025
+</code></pre>
+<p>The first cancels one fire, the second the whole batch; output written so far is kept. <code>retry</code> starts a stopped or failed fire again at the step where it stopped.</p>
 <h2 id="all-the-commands">All the commands</h2>
 <div class="tbl"><table>
 <thead>
@@ -194,10 +176,6 @@ LONG_2024     X simulation                done     26950098  07-17 00:00  100% A
 <tr>
 <td>check a sheet and see the cost</td>
 <td><code>wrf-batch plan NAME</code> (the sheet is in <code>batches/NAME/</code>)</td>
-</tr>
-<tr>
-<td>download weather</td>
-<td><code>wrf-batch weather NAME</code></td>
 </tr>
 <tr>
 <td>start fires</td>

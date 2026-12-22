@@ -28,30 +28,6 @@
 <h4>Help</h4><ol>
 <li><a href="skill.html"><span class="n">5</span><span>AI chat helper</span></a></li>
 </ol>
-<h4>How it works</h4><ol>
-<li><a href="how.html"><span class="n">6</span><span>What happens to each fire</span></a></li>
-<li><a href="gates.html"><span class="n">7</span><span>What each check tests</span></a></li>
-</ol>
-<h4>Advanced: research inputs</h4><ol>
-<li><a href="extend.html"><span class="n">8</span><span>Where each change goes</span></a></li>
-<li><a href="moisture.html"><span class="n">9</span><span>Fuel moisture</span></a></li>
-<li><a href="fuelmap.html"><span class="n">10</span><span>The fuel map</span></a></li>
-<li><a href="fuelprops.html"><span class="n">11</span><span>How a fuel type burns</span></a></li>
-<li><a href="ignitions.html"><span class="n">12</span><span>Ignitions and perimeters</span></a></li>
-<li><a href="terrain.html"><span class="n">13</span><span>Terrain and slope</span></a></li>
-<li><a href="coupling.html"><span class="n">14</span><span>Fire and atmosphere</span></a></li>
-</ol>
-<h4>WRF mechanics</h4><ol>
-<li><a href="env.html"><span class="n">15</span><span>Environment and data</span></a></li>
-<li><a href="domain.html"><span class="n">16</span><span>Domain design</span></a></li>
-<li><a href="geogrid.html"><span class="n">17</span><span>Static data (geogrid)</span></a></li>
-<li><a href="ungrib.html"><span class="n">18</span><span>Weather (ungrib)</span></a></li>
-<li><a href="metgrid.html"><span class="n">19</span><span>Merge (metgrid)</span></a></li>
-<li><a href="real.html"><span class="n">20</span><span>real.exe and namelist.input</span></a></li>
-<li><a href="fire.html"><span class="n">21</span><span>The fire model</span></a></li>
-<li><a href="run.html"><span class="n">22</span><span>Running it on Slurm</span></a></li>
-<li><a href="reference.html"><span class="n">23</span><span>Reference and failures</span></a></li>
-</ol>
 <button type="button" class="theme-btn" onclick="toggleTheme()">Light / dark</button>
 </nav>
 <main>
@@ -170,7 +146,7 @@
 <li><strong>The fire's name on CCR</strong> is the name in capitals with the year: <code>Canyon</code> in 2025 becomes <code>CANYON_2025</code>. When two rows give the same result (two <code>River</code> fires in 2021), the sheet's ID is added: <code>RIVER_2021_1683</code>.</li>
 <li><strong>The simulated area.</strong> With an extent in the sheet, the fire area is that box plus 3 km on every side. Without one, the fire is given room to reach <code>2 × √(final area)</code> from the ignition point in every direction, plus 3 km. A fire of 5,000 acres gets about 24 km square. The estimate is generous for most fires and wasteful for the largest; an extent is better.</li>
 <li><strong>The fuel map</strong> is the newest LANDFIRE release older than the fire's year, so the map shows the land before the fire, not its scar. A release is named for the last year of changes it includes: LF2023 is right for a 2024 fire.</li>
-<li><strong>Weather</strong> is NOAA's HRRR analysis for each hour, downloaded by <code>wrf-batch weather</code>. <strong>Terrain</strong> and <strong>model settings</strong> are the same for every fire and come from the setup, not the sheet.</li>
+<li><strong>Weather</strong> is NOAA's HRRR analysis for each hour, downloaded by each fire's first job and removed once its inputs are made. <strong>Terrain</strong> and <strong>model settings</strong> are the same for every fire and come from the setup, not the sheet.</li>
 </ul>
 <h2 id="when-a-row-is-blocked-or-set-aside-for-review">When a row is blocked or set aside for review</h2>
 <p><code>plan</code> puts every row in one of three groups. <code>ready</code> rows run. <code>review</code> rows can run but someone should look first. <code>blocked</code> rows cannot run until the sheet or a setting changes.</p>
@@ -242,7 +218,7 @@
 </table></div>
 <p>The plan also prints notes that block nothing: fires cut short, fires using an older fuel map than the ideal one, fires that need more than one job in a row.</p>
 <h2 id="worked-example-the-tier-a-sheet">Worked example: the Tier A sheet</h2>
-<p><code>TierA_first_pass.xlsx</code> has 75 fires from 2018 to 2025 and 36 columns. Checked as it stands, with no changes:</p>
+<p><code>TierA_first_pass.xlsx</code> has 75 fires from 2018 to 2025 and 36 columns. Planned on CCR as it stands, with no changes:</p>
 <div class="tbl"><table>
 <thead>
 <tr>
@@ -257,7 +233,7 @@
 </tr>
 <tr>
 <td>Ready</td>
-<td>61</td>
+<td>59</td>
 </tr>
 <tr>
 <td>Review</td>
@@ -265,7 +241,7 @@
 </tr>
 <tr>
 <td>Blocked</td>
-<td>7: too large for an area estimated from acres (Antelope, County, Ferguson, Gifford, Park, Ranch, York)</td>
+<td>9: seven too large for an area estimated from acres (Antelope, County, Ferguson, Gifford, Park, Ranch, York), two crossing the Oregon edge of the terrain map (Caldwell, Klamathon)</td>
 </tr>
 <tr>
 <td>Two fires share a name and year</td>
@@ -277,45 +253,15 @@
 </tr>
 <tr>
 <td>Cut short at 72 h</td>
-<td>28 of the 68 runnable fires burned for longer than 72 hours</td>
+<td>26 of the 66 runnable fires burned for longer than 72 hours</td>
 </tr>
 <tr>
 <td>Older fuel map</td>
-<td>26 fires from 2020 to 2022 use LF2016, because the releases between (LF2019, LF2020) are not installed</td>
+<td>25 fires from 2020 to 2022 use LF2016, because the releases between (LF2019, LF2020) are not installed</td>
 </tr>
 </tbody>
 </table></div>
-<div class="tbl"><table>
-<thead>
-<tr>
-<th>Hours simulated after ignition (at most)</th>
-<th>Core-hours, upper estimate</th>
-<th>Output</th>
-<th>Weather to download</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>24</td>
-<td>296,000</td>
-<td>3.7 TB</td>
-<td>0.6 TB</td>
-</tr>
-<tr>
-<td>48</td>
-<td>605,000</td>
-<td>6.8 TB</td>
-<td>0.9 TB</td>
-</tr>
-<tr>
-<td>72</td>
-<td>977,000</td>
-<td>9.7 TB</td>
-<td>1.1 TB</td>
-</tr>
-</tbody>
-</table></div>
-<p>These are the planner's upper estimates before any test run; each fire's real job is sized from its own measured speed.</p>
+<p>At the default limit of 72 hours after ignition, the 66 runnable fires come to about 881,000 core-hours and 8.7 TB of output, as upper estimates before any test run; each fire's real job is sized from its own measured speed. A limit of 24 hours brings both down to roughly a third.</p>
 <nav class="pager"><a class="prev" href="batch.html"><small>Previous</small>Run a sheet of fires</a><a class="next" href="status.html"><small>Next</small>Follow it and fix what stops</a></nav>
 <footer class="foot">Checked against the WRF 4.6.0 and WPS 4.6 source. Built from <code>src/sheet.md</code>.</footer>
 </article>

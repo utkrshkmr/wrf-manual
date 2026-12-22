@@ -19,7 +19,7 @@ LONG_2024       X simulation                 done     26950098  07-17 00:00  100
 CANYON_2025     X simulation                 running  26950112  08-08 06:15   41% A:P B:P C:P D:P E:-   2,204
 CRANSTON_2018   W weather and maps           failed   26950120  -              -  A:P B:F C:- D:- E:-      11  weather and map files failed their checks: B02_fuel_agreement: ...
 EATON_2025      X simulation                 held     -         -              -  A:P B:P C:P D:P E:-     139  the next job needs 14,720 core-hours; the batch has 6,300 left ...
-BRIDGE_2024     -                            waiting  -         -              -  -                         -  weather files missing for 31 hours (wrf-batch weather myfires)
+BRIDGE_2024     -                            waiting  -         -              -  -                         -  in the queue
 ```
 
 | Column | Meaning |
@@ -32,6 +32,20 @@ BRIDGE_2024     -                            waiting  -         -              -
 | CORE-H | core-hours used or set aside for this fire so far |
 | NOTE | why the fire is where it is |
 
+Only fires you have submitted are listed; `wrf-batch status myfires --all` adds the rest.
+
+The five checks, in the order a fire meets them:
+
+| Gate | Runs after | What it confirms |
+| --- | --- | --- |
+| A | weather and maps | Every hour of weather is there; the fuel map and terrain are present and sensible; the ignition point is inside the fire area, on fuel that can burn |
+| B | weather and maps | The fuel map and terrain that were built match LANDFIRE and the elevation map, looked up independently |
+| C | start files | The model's start files carry the sheet's times and ignition point |
+| D | the two-minute test run | The model starts cleanly; its speed is measured, and the simulation is sized from it |
+| E | the simulation | How it ended, that the fire started where and when the sheet says, and that the output is complete |
+
+A fire goes no further than the first check that fails, so nothing expensive is submitted on top of a bad input.
+
 The same table is kept up to date in a file, which you can open without running anything:
 
 ```text
@@ -43,7 +57,7 @@ The same table is kept up to date in a file, which you can open without running 
 | State | Meaning | Do you need to do anything? |
 | --- | --- | --- |
 | `ready`, `review`, `blocked` | In the plan, not submitted | `submit` it, or fix the sheet ([blocked and review](sheet.html#when-a-row-is-blocked-or-set-aside-for-review)) |
-| `waiting` | Submitted, not started yet: the batch is at its limit of fires in progress, its weather is missing, or starting it would go over the budget | Only if the note says weather or budget |
+| `waiting` | Submitted, not started yet: the batch is at its limit of fires in progress, or starting it would go over the budget | Only if the note says budget |
 | `pending` (or `queued`, when the cluster has not answered yet) | Its job is in the cluster's queue | No |
 | `running` | Its job is running | No |
 | `held` | The simulation was sized from the test run and would take the batch over its budget. Nothing was submitted | Raise the budget, then `retry` |

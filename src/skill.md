@@ -9,7 +9,8 @@ lead: One block of text you paste at the start of a chat with any AI assistant. 
 1. **Copy the skill.** Press **Copy the skill** below (or select the whole block and copy it).
 2. **Start a new chat** with your assistant (Claude, ChatGPT, Gemini, or any other) and paste it as your first message.
 3. **Underneath, say what you have and what you want.** For example:
-   - *"My sheet is at /projects/academic/negarkhodoe/wrf/people/jdoe/work/fires.xlsx. Help me run it."*
+   - *"I have a sheet of fires on my laptop. Help me run it."*
+   - *"My sheet is in the batch folder myfires. What next?"*
    - the output of `wrf-batch plan …`, and *"Seven fires are blocked. What do I change in the sheet?"*
    - the output of `wrf-batch status myfires`, and *"Why did CRANSTON_2018 fail?"*
 4. **Follow it step by step.** The assistant gives you commands to paste into your CCR terminal. Paste them, then paste what CCR prints back into the chat. It reads the output and tells you the next step.

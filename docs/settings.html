@@ -28,30 +28,6 @@
 <h4>Help</h4><ol>
 <li><a href="skill.html"><span class="n">5</span><span>AI chat helper</span></a></li>
 </ol>
-<h4>How it works</h4><ol>
-<li><a href="how.html"><span class="n">6</span><span>What happens to each fire</span></a></li>
-<li><a href="gates.html"><span class="n">7</span><span>What each check tests</span></a></li>
-</ol>
-<h4>Advanced: research inputs</h4><ol>
-<li><a href="extend.html"><span class="n">8</span><span>Where each change goes</span></a></li>
-<li><a href="moisture.html"><span class="n">9</span><span>Fuel moisture</span></a></li>
-<li><a href="fuelmap.html"><span class="n">10</span><span>The fuel map</span></a></li>
-<li><a href="fuelprops.html"><span class="n">11</span><span>How a fuel type burns</span></a></li>
-<li><a href="ignitions.html"><span class="n">12</span><span>Ignitions and perimeters</span></a></li>
-<li><a href="terrain.html"><span class="n">13</span><span>Terrain and slope</span></a></li>
-<li><a href="coupling.html"><span class="n">14</span><span>Fire and atmosphere</span></a></li>
-</ol>
-<h4>WRF mechanics</h4><ol>
-<li><a href="env.html"><span class="n">15</span><span>Environment and data</span></a></li>
-<li><a href="domain.html"><span class="n">16</span><span>Domain design</span></a></li>
-<li><a href="geogrid.html"><span class="n">17</span><span>Static data (geogrid)</span></a></li>
-<li><a href="ungrib.html"><span class="n">18</span><span>Weather (ungrib)</span></a></li>
-<li><a href="metgrid.html"><span class="n">19</span><span>Merge (metgrid)</span></a></li>
-<li><a href="real.html"><span class="n">20</span><span>real.exe and namelist.input</span></a></li>
-<li><a href="fire.html"><span class="n">21</span><span>The fire model</span></a></li>
-<li><a href="run.html"><span class="n">22</span><span>Running it on Slurm</span></a></li>
-<li><a href="reference.html"><span class="n">23</span><span>Reference and failures</span></a></li>
-</ol>
 <button type="button" class="theme-btn" onclick="toggleTheme()">Light / dark</button>
 </nav>
 <main>
@@ -82,7 +58,7 @@ wrf-batch plan myfires --set max_sim_hours=24 --set history_minutes=30
 <tr>
 <td><code>max_sim_hours</code></td>
 <td>72</td>
-<td>You want every fire's first day only (<code>24</code>), or two days (<code>48</code>). This is the biggest lever on cost: 24 instead of 72 cuts the Tier A sheet from about 977,000 core-hours to 296,000</td>
+<td>You want every fire's first day only (<code>24</code>), or two days (<code>48</code>). This is the biggest lever on cost: 24 instead of 72 cuts the Tier A sheet's cost and output to roughly a third</td>
 </tr>
 <tr>
 <td><code>history_minutes</code></td>
@@ -385,8 +361,8 @@ wrf-batch plan myfires --set max_sim_hours=24 --set history_minutes=30
 <p>Physics, vertical levels and fire-model options are the same for every fire and come from one file, a <code>namelist.input</code> that the batch fills in with each fire's times, grid and ignition:</p>
 <pre><code class="language-text">/projects/academic/negarkhodoe/wrf/pipeline/current/templates/namelist.input
 </code></pre>
-<p>The fuel table, <code>namelist.fire</code>, is likewise the same for every fire: WRF's own <code>namelist.fire.sb40</code>, whose values equal the built-in ones but which also accepts fuel code 204. Dead fuel moisture is the single value in it, 8% (<code>fuelmc_g = 0.08</code>), for every fire; <a href="moisture.html">Fuel moisture</a> describes the other ways to set it.</p>
-<p>To run a batch with different physics, copy that file, edit the copy, and point the batch at it with <code>--set base_namelist=/full/path/to/your/namelist.input</code>. The lines the batch fills in itself (dates, run length, grid sizes, time step, ignition, output and restart intervals) are overwritten whatever the file says. What each option does is on <a href="real.html">real.exe and namelist.input</a> and <a href="fire.html">The fire model</a>.</p>
+<p>The fuel table, <code>namelist.fire</code>, is likewise the same for every fire: WRF's own <code>namelist.fire.sb40</code>, whose values equal the built-in ones but which also accepts fuel code 204. Dead fuel moisture is the single value in it, 8% (<code>fuelmc_g = 0.08</code>), for every fire.</p>
+<p>To run a batch with different physics, copy that file, edit the copy, and point the batch at it with <code>--set base_namelist=/full/path/to/your/namelist.input</code>. The lines the batch fills in itself (dates, run length, grid sizes, time step, ignition, output and restart intervals) are overwritten whatever the file says.</p>
 <nav class="pager"><a class="prev" href="status.html"><small>Previous</small>Follow it and fix what stops</a><a class="next" href="skill.html"><small>Next</small>AI chat helper</a></nav>
 <footer class="foot">Checked against the WRF 4.6.0 and WPS 4.6 source. Built from <code>src/settings.md</code>.</footer>
 </article>

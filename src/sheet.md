@@ -43,7 +43,7 @@ The header row can be anywhere in the first 30 rows; titles above it are fine. C
 - **The fire's name on CCR** is the name in capitals with the year: `Canyon` in 2025 becomes `CANYON_2025`. When two rows give the same result (two `River` fires in 2021), the sheet's ID is added: `RIVER_2021_1683`.
 - **The simulated area.** With an extent in the sheet, the fire area is that box plus 3 km on every side. Without one, the fire is given room to reach `2 × √(final area)` from the ignition point in every direction, plus 3 km. A fire of 5,000 acres gets about 24 km square. The estimate is generous for most fires and wasteful for the largest; an extent is better.
 - **The fuel map** is the newest LANDFIRE release older than the fire's year, so the map shows the land before the fire, not its scar. A release is named for the last year of changes it includes: LF2023 is right for a 2024 fire.
-- **Weather** is NOAA's HRRR analysis for each hour, downloaded by `wrf-batch weather`. **Terrain** and **model settings** are the same for every fire and come from the setup, not the sheet.
+- **Weather** is NOAA's HRRR analysis for each hour, downloaded by each fire's first job and removed once its inputs are made. **Terrain** and **model settings** are the same for every fire and come from the setup, not the sheet.
 
 ## When a row is blocked or set aside for review
 
@@ -67,23 +67,17 @@ The plan also prints notes that block nothing: fires cut short, fires using an o
 
 ## Worked example: the Tier A sheet
 
-`TierA_first_pass.xlsx` has 75 fires from 2018 to 2025 and 36 columns. Checked as it stands, with no changes:
+`TierA_first_pass.xlsx` has 75 fires from 2018 to 2025 and 36 columns. Planned on CCR as it stands, with no changes:
 
 | | |
 | --- | --- |
 | Has everything required | all 75 rows: name, year, ID, acres, ignition point, local start and end |
-| Ready | 61 |
+| Ready | 59 |
 | Review | 7: ignition point more than 200 m outside the perimeter (Border 32, Highland, Moc, River ×2, Tick, White) |
-| Blocked | 7: too large for an area estimated from acres (Antelope, County, Ferguson, Gifford, Park, Ranch, York) |
+| Blocked | 9: seven too large for an area estimated from acres (Antelope, County, Ferguson, Gifford, Park, Ranch, York), two crossing the Oregon edge of the terrain map (Caldwell, Klamathon) |
 | Two fires share a name and year | Bear 2024 (554 and 566) and River 2021 (1683 and 1689); the sheet's ID keeps them apart |
 | What it does not have | the extent of each fire. Every area is estimated from acres, which is what blocks the seven largest |
-| Cut short at 72 h | 28 of the 68 runnable fires burned for longer than 72 hours |
-| Older fuel map | 26 fires from 2020 to 2022 use LF2016, because the releases between (LF2019, LF2020) are not installed |
+| Cut short at 72 h | 26 of the 66 runnable fires burned for longer than 72 hours |
+| Older fuel map | 25 fires from 2020 to 2022 use LF2016, because the releases between (LF2019, LF2020) are not installed |
 
-| Hours simulated after ignition (at most) | Core-hours, upper estimate | Output | Weather to download |
-| --- | --- | --- | --- |
-| 24 | 296,000 | 3.7 TB | 0.6 TB |
-| 48 | 605,000 | 6.8 TB | 0.9 TB |
-| 72 | 977,000 | 9.7 TB | 1.1 TB |
-
-These are the planner's upper estimates before any test run; each fire's real job is sized from its own measured speed.
+At the default limit of 72 hours after ignition, the 66 runnable fires come to about 881,000 core-hours and 8.7 TB of output, as upper estimates before any test run; each fire's real job is sized from its own measured speed. A limit of 24 hours brings both down to roughly a third.

@@ -25,7 +25,7 @@ Settings apply to fires that have not started. A fire that has started keeps the
 
 | Setting | Default | Change it when |
 | --- | --- | --- |
-| `max_sim_hours` | 72 | You want every fire's first day only (`24`), or two days (`48`). This is the biggest lever on cost: 24 instead of 72 cuts the Tier A sheet from about 977,000 core-hours to 296,000 |
+| `max_sim_hours` | 72 | You want every fire's first day only (`24`), or two days (`48`). This is the biggest lever on cost: 24 instead of 72 cuts the Tier A sheet's cost and output to roughly a third |
 | `history_minutes` | 15 | Output is taking too much room: `30` halves it |
 | `max_active` | 10 | You want fewer of your jobs in the queue at once, or more |
 | `max_fire_cells` | 811 | A very large fire is blocked and you accept the cost of a larger area |
@@ -55,6 +55,6 @@ Physics, vertical levels and fire-model options are the same for every fire and 
 /projects/academic/negarkhodoe/wrf/pipeline/current/templates/namelist.input
 ```
 
-The fuel table, `namelist.fire`, is likewise the same for every fire: WRF's own `namelist.fire.sb40`, whose values equal the built-in ones but which also accepts fuel code 204. Dead fuel moisture is the single value in it, 8% (`fuelmc_g = 0.08`), for every fire; [Fuel moisture](moisture.html) describes the other ways to set it.
+The fuel table, `namelist.fire`, is likewise the same for every fire: WRF's own `namelist.fire.sb40`, whose values equal the built-in ones but which also accepts fuel code 204. Dead fuel moisture is the single value in it, 8% (`fuelmc_g = 0.08`), for every fire.
 
-To run a batch with different physics, copy that file, edit the copy, and point the batch at it with `--set base_namelist=/full/path/to/your/namelist.input`. The lines the batch fills in itself (dates, run length, grid sizes, time step, ignition, output and restart intervals) are overwritten whatever the file says. What each option does is on [real.exe and namelist.input](real.html) and [The fire model](fire.html).
+To run a batch with different physics, copy that file, edit the copy, and point the batch at it with `--set base_namelist=/full/path/to/your/namelist.input`. The lines the batch fills in itself (dates, run length, grid sizes, time step, ignition, output and restart intervals) are overwritten whatever the file says.

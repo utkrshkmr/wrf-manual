@@ -1,7 +1,7 @@
 ---
 title: Set up (once)
 kicker: Step 1
-lead: Three lines in your CCR terminal, once. After that every sheet of fires is run with the same four commands.
+lead: Three lines in your CCR terminal, once. After that every sheet of fires is run with the same three commands.
 toc: no
 ---
 

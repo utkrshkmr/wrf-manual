@@ -28,30 +28,6 @@
 <h4>Help</h4><ol>
 <li><a href="skill.html"><span class="n">5</span><span>AI chat helper</span></a></li>
 </ol>
-<h4>How it works</h4><ol>
-<li><a href="how.html"><span class="n">6</span><span>What happens to each fire</span></a></li>
-<li><a href="gates.html"><span class="n">7</span><span>What each check tests</span></a></li>
-</ol>
-<h4>Advanced: research inputs</h4><ol>
-<li><a href="extend.html"><span class="n">8</span><span>Where each change goes</span></a></li>
-<li><a href="moisture.html"><span class="n">9</span><span>Fuel moisture</span></a></li>
-<li><a href="fuelmap.html"><span class="n">10</span><span>The fuel map</span></a></li>
-<li><a href="fuelprops.html"><span class="n">11</span><span>How a fuel type burns</span></a></li>
-<li><a href="ignitions.html"><span class="n">12</span><span>Ignitions and perimeters</span></a></li>
-<li><a href="terrain.html"><span class="n">13</span><span>Terrain and slope</span></a></li>
-<li><a href="coupling.html"><span class="n">14</span><span>Fire and atmosphere</span></a></li>
-</ol>
-<h4>WRF mechanics</h4><ol>
-<li><a href="env.html"><span class="n">15</span><span>Environment and data</span></a></li>
-<li><a href="domain.html"><span class="n">16</span><span>Domain design</span></a></li>
-<li><a href="geogrid.html"><span class="n">17</span><span>Static data (geogrid)</span></a></li>
-<li><a href="ungrib.html"><span class="n">18</span><span>Weather (ungrib)</span></a></li>
-<li><a href="metgrid.html"><span class="n">19</span><span>Merge (metgrid)</span></a></li>
-<li><a href="real.html"><span class="n">20</span><span>real.exe and namelist.input</span></a></li>
-<li><a href="fire.html"><span class="n">21</span><span>The fire model</span></a></li>
-<li><a href="run.html"><span class="n">22</span><span>Running it on Slurm</span></a></li>
-<li><a href="reference.html"><span class="n">23</span><span>Reference and failures</span></a></li>
-</ol>
 <button type="button" class="theme-btn" onclick="toggleTheme()">Light / dark</button>
 </nav>
 <main>
@@ -71,7 +47,7 @@ LONG_2024       X simulation                 done     26950098  07-17 00:00  100
 CANYON_2025     X simulation                 running  26950112  08-08 06:15   41% A:P B:P C:P D:P E:-   2,204
 CRANSTON_2018   W weather and maps           failed   26950120  -              -  A:P B:F C:- D:- E:-      11  weather and map files failed their checks: B02_fuel_agreement: ...
 EATON_2025      X simulation                 held     -         -              -  A:P B:P C:P D:P E:-     139  the next job needs 14,720 core-hours; the batch has 6,300 left ...
-BRIDGE_2024     -                            waiting  -         -              -  -                         -  weather files missing for 31 hours (wrf-batch weather myfires)
+BRIDGE_2024     -                            waiting  -         -              -  -                         -  in the queue
 </code></pre>
 <div class="tbl"><table>
 <thead>
@@ -111,6 +87,45 @@ BRIDGE_2024     -                            waiting  -         -              -
 </tr>
 </tbody>
 </table></div>
+<p>Only fires you have submitted are listed; <code>wrf-batch status myfires --all</code> adds the rest.</p>
+<p>The five checks, in the order a fire meets them:</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Gate</th>
+<th>Runs after</th>
+<th>What it confirms</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A</td>
+<td>weather and maps</td>
+<td>Every hour of weather is there; the fuel map and terrain are present and sensible; the ignition point is inside the fire area, on fuel that can burn</td>
+</tr>
+<tr>
+<td>B</td>
+<td>weather and maps</td>
+<td>The fuel map and terrain that were built match LANDFIRE and the elevation map, looked up independently</td>
+</tr>
+<tr>
+<td>C</td>
+<td>start files</td>
+<td>The model's start files carry the sheet's times and ignition point</td>
+</tr>
+<tr>
+<td>D</td>
+<td>the two-minute test run</td>
+<td>The model starts cleanly; its speed is measured, and the simulation is sized from it</td>
+</tr>
+<tr>
+<td>E</td>
+<td>the simulation</td>
+<td>How it ended, that the fire started where and when the sheet says, and that the output is complete</td>
+</tr>
+</tbody>
+</table></div>
+<p>A fire goes no further than the first check that fails, so nothing expensive is submitted on top of a bad input.</p>
 <p>The same table is kept up to date in a file, which you can open without running anything:</p>
 <pre><code class="language-text">/projects/academic/negarkhodoe/wrf/batches/myfires/STATUS.txt
 </code></pre>
@@ -131,8 +146,8 @@ BRIDGE_2024     -                            waiting  -         -              -
 </tr>
 <tr>
 <td><code>waiting</code></td>
-<td>Submitted, not started yet: the batch is at its limit of fires in progress, its weather is missing, or starting it would go over the budget</td>
-<td>Only if the note says weather or budget</td>
+<td>Submitted, not started yet: the batch is at its limit of fires in progress, or starting it would go over the budget</td>
+<td>Only if the note says budget</td>
 </tr>
 <tr>
 <td><code>pending</code> (or <code>queued</code>, when the cluster has not answered yet)</td>

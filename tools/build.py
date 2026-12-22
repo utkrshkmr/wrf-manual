@@ -59,7 +59,10 @@ NAV = [
 HIDDEN = {"setup", "fuelmatch", "campaign", "scaling", "costmodel", "queue", "lessons", "design",
           "quickstart", "example", "fire-airport", "fire-bradford", "fire-carmel",
           # the one-fire-at-a-time pages, kept for reference; the site now covers batch runs only
-          "newfire", "fire-eaton", "fire-canyon", "fire-cranston", "fire-long"}
+          "newfire", "fire-eaton", "fire-canyon", "fire-cranston", "fire-long",
+          # everything that is not an instruction for running a batch: how it works, research inputs, WRF mechanics
+          "how", "gates", "extend", "moisture", "fuelmap", "fuelprops", "ignitions", "terrain", "coupling",
+          "env", "domain", "geogrid", "ungrib", "metgrid", "real", "fire", "run", "reference"}
 NAV = [(g, [(s, t) for s, t in items if s not in HIDDEN]) for g, items in NAV]
 NAV = [(g, items) for g, items in NAV if items]
 
