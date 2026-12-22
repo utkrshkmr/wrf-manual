@@ -27,6 +27,7 @@
 </ol>
 <h4>Help</h4><ol>
 <li><a href="skill.html"><span class="n">5</span><span>AI chat helper</span></a></li>
+<li><a href="skill-errors.html"><span class="n">6</span><span>AI helper for error messages</span></a></li>
 </ol>
 <button type="button" class="theme-btn" onclick="toggleTheme()">Light / dark</button>
 </nav>
@@ -329,6 +330,11 @@ wrf-batch plan myfires --set max_sim_hours=24 --set history_minutes=30
 <td><code>smoke_minutes</code></td>
 <td><code>2</code></td>
 <td>Simulated minutes of the test run that measures the speed</td>
+</tr>
+<tr>
+<td><code>min_free_gb</code></td>
+<td><code>50</code></td>
+<td>A simulation is not started unless its output fits with this many gigabytes to spare</td>
 </tr>
 <tr>
 <td><code>max_active</code></td>

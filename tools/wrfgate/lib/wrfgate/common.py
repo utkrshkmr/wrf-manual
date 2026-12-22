@@ -64,7 +64,13 @@ def ledger_append(event):
         person = "unregistered"
     event = {"t": now(), "user": user, "person": person.strip(), "host": socket.gethostname(),
              "release": RELEASE, "job": os.environ.get("SLURM_JOB_ID", ""), **event}
+    new = not os.path.exists(path)
     with open(path, "a+") as f:
+        if new:
+            try:
+                os.chmod(path, 0o664)
+            except OSError:
+                pass
         fcntl.flock(f, fcntl.LOCK_EX)
         f.seek(0)
         prev = "0" * 64

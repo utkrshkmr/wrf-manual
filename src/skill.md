@@ -24,6 +24,8 @@ lead: One block of text you paste at the start of a chat with any AI assistant. 
 - **If it goes off track** (a hand-written `sbatch`, an edit inside a batch folder, "just delete it"), say "follow the skill's rules" or start a new chat and paste the skill again.
 - **The first time** it will ask for your name and email, to set up your profile; the cluster then emails you when your simulations end.
 
+Got an error message? There is a shorter helper just for those: [AI helper for error messages](skill-errors.html).
+
 ## The skill
 
 <div class="copybar" markdown="0"><button type="button" onclick="(function(b){var t=document.querySelector('#skill-src code').textContent;function ok(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy the skill'},2000)}if(navigator.clipboard){navigator.clipboard.writeText(t).then(ok,function(){fb()})}else fb();function fb(){var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy');ok()}catch(e){}document.body.removeChild(a)}})(this)">Copy the skill</button></div>

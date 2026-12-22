@@ -28,6 +28,7 @@ NAV = [
     ]),
     ("Help", [
         ("skill", "AI chat helper"),
+        ("skill-errors", "AI helper for error messages"),
     ]),
     ("How it works", [
         ("how", "What happens to each fire"),

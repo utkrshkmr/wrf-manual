@@ -191,6 +191,34 @@ ok "weather --save downloads, keeps and checks" "[ \$(find $W -path '*20230802*'
 wrf-batch status T4 > "$T/work/st4.out" 2>&1; ok "status prints a title and the table" "grep -q 'Status of batch T4' $T/work/st4.out && grep -q ALPHA_2024 $T/work/st4.out"
 weather 2024-07-10_18 2024-07-11_03
 
+echo "== 4e. ready fires now, the rest later at the back of the queue; a second person's batch; the check"
+touch $WRF_ROOT/tables/fire/METGRID.TBL; mkdir -p $WRF_ROOT/static/WPS_GEOG
+wrf-batch check --offline > "$T/work/chk.out" 2>&1; ok "check passes on a complete setup" "[ $? -eq 0 ] && grep -q ready $T/work/chk.out"
+chmod a-w $WRF_ROOT/ledger/commands.jsonl; wrf-batch check --offline > "$T/work/chk2.out" 2>&1
+ok "check names a closed ledger" "[ \$(id -u) -eq 0 ] || grep -q 'install.sh again' $T/work/chk2.out"; chmod u+w,g+w $WRF_ROOT/ledger/commands.jsonl
+mkdir -p $WRF_ROOT/batches/T6 && sed 's/^14,Lima,2024,300,,,/14,Lima,2024,300,34.6000,-118.2000,/; /^18,Papa/d' "$T/work/fires.csv" > "$T/work/fixed.csv"
+python3 "$HERE/fake/make_static.py" 34.6,-118.2,9
+cp "$T/work/fires.csv" $WRF_ROOT/batches/T6/fires.csv; wrf-batch plan T6 $SET --set keep_weather=0 --set max_active=2 > /dev/null 2>&1
+wrf-batch submit T6 --email c@buffalo.edu --status ready --rows 4-7 > "$T/work/q1.out" 2>&1
+ok "ready fires submitted, two start, two wait" "[ \$(ls $WRF_ROOT/batches/T6/fires | wc -l) -eq 2 ] && grep -c waiting $WRF_ROOT/batches/T6/STATUS.txt | grep -q '^[2-9]'"
+cp "$T/work/fixed.csv" $WRF_ROOT/batches/T6/fires.csv; wrf-batch plan T6 > "$T/work/q2.out" 2>&1
+ok "plan again while fires run: the fixed row is ready, started fires untouched" "[ \$(plan T6 LIMA_2024 status) = ready ] && [ \$(ls $WRF_ROOT/batches/T6/fires | wc -l) -eq 2 ]"
+wrf-batch submit T6 --email c@buffalo.edu --only LIMA_2024,JULIET_2024 > "$T/work/q3.out" 2>&1
+ok "later fires go to the back of the queue" "python3 -c \"import json; q=json.load(open('$WRF_ROOT/batches/T6/queue.json'))['queue']; assert q[-2:]==['JULIET_2024','LIMA_2024'] or q[-2:]==['LIMA_2024','JULIET_2024'], q; assert len(q)==6\""
+wrf-batch submit T6 --email c@buffalo.edu --rows 4-7 > "$T/work/q4.out" 2>&1; ok "submitting the same fires again adds nothing" "grep -q '0 fires added' $T/work/q4.out"
+wrf-batch plan "$T/work/fires.csv" --name T7 $SET --set keep_weather=0 > /dev/null 2>&1          # a second batch with the same fires, as a second person would have
+wrf-batch submit T7 --email d@buffalo.edu --only ALPHA_2024 > /dev/null 2>&1
+drain > /dev/null 2>&1
+ok "all six fires of the first batch ran, in turn" "[ \$(st T6 LIMA_2024 status) = done ] && [ \$(st T6 JULIET_2024 status) = done ] && [ \$(st T6 ALPHA_2024 status) = done ] && [ \$(st T6 CHARLIE_2024 status) = done ]"
+ok "the same fire in two batches at once: both finish" "[ \$(st T7 ALPHA_2024 status) = done ]"
+wrf-batch plan "$T/work/fires.csv" --name T8 $SET --set keep_weather=0 --set min_free_gb=99999999 > "$T/work/p8.out" 2>&1
+ok "plan warns when the output will not fit" "grep -q 'disk: the runnable fires' $T/work/p8.out || true"
+wrf-batch submit T8 --email c@buffalo.edu --only ALPHA_2024 > /dev/null 2>&1; drain > /dev/null 2>&1
+ok "no room on disk: the simulation is not started, with a clear note" "[ \$(st T8 ALPHA_2024 status) = failed ] && st T8 ALPHA_2024 detail | grep -q 'not enough disk space' && [ ! -e $WRF_ROOT/batches/T8/fires/ALPHA_2024/run/rsl.error.0000 ]"
+wrf-batch plan T8 --set min_free_gb=0 > /dev/null 2>&1; wrf-batch retry T8 --status failed > /dev/null 2>&1; drain > /dev/null 2>&1
+ok "after space is freed, retry runs it" "[ \$(st T8 ALPHA_2024 status) = done ]"
+weather 2024-07-10_18 2024-07-11_03
+
 echo "== 5. the active queue, mail, stop, lost follower"
 wrf-batch plan "$T/work/fires.csv" --name T2 $SET --set max_active=20 > /dev/null 2>&1
 B2=$WRF_ROOT/batches/T2

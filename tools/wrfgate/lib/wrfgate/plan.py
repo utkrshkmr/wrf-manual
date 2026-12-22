@@ -57,6 +57,7 @@ SETTINGS = [
     ("keep_restarts", 2, "saved states kept per fire while it runs (older ones are removed; 0 keeps all)"),
     ("keep_test_output", 0, "1 keeps the output file of the 2-minute test run; 0 removes it once the test is checked"),
     ("smoke_minutes", 2, "simulated minutes of the test run that measures the speed"),
+    ("min_free_gb", 50, "a simulation is not started unless its output fits with this many gigabytes to spare"),
     ("max_active", 20, "fires in progress at once; when one is done the next in the queue starts"),
     ("cost_a_us", 114, "cost model: microseconds per column update on this node type"),
     ("cost_k", 110, "cost model: overhead constant for small patches"),

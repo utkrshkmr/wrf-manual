@@ -27,6 +27,7 @@
 </ol>
 <h4>Help</h4><ol>
 <li><a href="skill.html"><span class="n">5</span><span>AI chat helper</span></a></li>
+<li><a href="skill-errors.html"><span class="n">6</span><span>AI helper for error messages</span></a></li>
 </ol>
 <button type="button" class="theme-btn" onclick="toggleTheme()">Light / dark</button>
 </nav>
@@ -213,6 +214,11 @@ BRIDGE_2024     -                            waiting  -         -              -
 <td>the test run failed: D…</td>
 <td>The model crashed in its first two simulated minutes</td>
 <td>Report it with <code>gates/GATES.txt</code> and <code>smoke/rsl.error.0000</code></td>
+</tr>
+<tr>
+<td>not started: not enough disk space</td>
+<td>The fire's output would not fit in the project folder beside the fires already simulating</td>
+<td>Free space (move finished fires' output elsewhere), then <code>wrf-batch retry myfires --status failed</code></td>
 </tr>
 <tr>
 <td>the simulation crashed</td>

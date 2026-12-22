@@ -27,6 +27,7 @@
 </ol>
 <h4>Help</h4><ol>
 <li><a href="skill.html"><span class="n">5</span><span>AI chat helper</span></a></li>
+<li><a href="skill-errors.html"><span class="n">6</span><span>AI helper for error messages</span></a></li>
 </ol>
 <button type="button" class="theme-btn" onclick="toggleTheme()">Light / dark</button>
 </nav>
@@ -52,9 +53,9 @@ wrf-me --name &quot;Your Name&quot; --email you@buffalo.edu
 <li>The third saves your name. Everything you start is recorded under it. (You also give an email address each time you submit fires; notices go there.)</li>
 </ul>
 <h2 id="check-it-worked">Check it worked</h2>
-<pre><code class="language-bash">wrf-batch status
+<pre><code class="language-bash">wrf-batch check
 </code></pre>
-<p>You should see a list of batches, or the line <code>no batches yet</code>.</p>
+<p>It looks at everything you need (your profile, the shared folders, the maps, the programs) and prints one line for each, with a tick or a cross. The last line should say <code>ready</code>.</p>
 <div class="tbl"><table>
 <thead>
 <tr>
@@ -72,8 +73,8 @@ wrf-me --name &quot;Your Name&quot; --email you@buffalo.edu
 <td>Run the <code>wrf-me</code> line again</td>
 </tr>
 <tr>
-<td><code>Permission denied</code></td>
-<td>Your account is not in the lab's group yet: ask the lab</td>
+<td><code>Permission denied</code>, or a cross on a line about folders, the ledger or weather</td>
+<td>The shared folders are not open to you yet. Send the output to whoever maintains the setup</td>
 </tr>
 </tbody>
 </table></div>

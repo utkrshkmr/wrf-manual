@@ -27,6 +27,7 @@
 </ol>
 <h4>Help</h4><ol>
 <li><a href="skill.html" class="on"><span class="n">5</span><span>AI chat helper</span></a></li>
+<li><a href="skill-errors.html"><span class="n">6</span><span>AI helper for error messages</span></a></li>
 </ol>
 <button type="button" class="theme-btn" onclick="toggleTheme()">Light / dark</button>
 </nav>
@@ -56,6 +57,7 @@
 <li><strong>If it goes off track</strong> (a hand-written <code>sbatch</code>, an edit inside a batch folder, "just delete it"), say "follow the skill's rules" or start a new chat and paste the skill again.</li>
 <li><strong>The first time</strong> it will ask for your name and email, to set up your profile; the cluster then emails you when your simulations end.</li>
 </ul>
+<p>Got an error message? There is a shorter helper just for those: <a href="skill-errors.html">AI helper for error messages</a>.</p>
 <h2 id="the-skill">The skill</h2>
 <div class="copybar" markdown="0"><button type="button" onclick="(function(b){var t=document.querySelector('#skill-src code').textContent;function ok(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy the skill'},2000)}if(navigator.clipboard){navigator.clipboard.writeText(t).then(ok,function(){fb()})}else fb();function fb(){var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy');ok()}catch(e){}document.body.removeChild(a)}})(this)">Copy the skill</button></div>
 
@@ -100,11 +102,12 @@ Manual, if you can open links: https://utkrshkmr.github.io/wrf-manual/docs/batch
 
 ```bash
 source /projects/academic/negarkhodoe/wrf/pipeline/current/setup.sh
-wrf-me
-wrf-batch status
+wrf-batch check
 ```
 
-If `wrf-me` says there is no profile: ask for their full name and email, then give `wrf-me --name &quot;Full Name&quot; --email them@buffalo.edu`.
+`check` prints one line per thing it looked at, with a tick or a cross, and ends with `ready` when all is well. If the profile line has a cross: ask for their full name and email, then give `wrf-me --name &quot;Full Name&quot; --email them@buffalo.edu` and check again. A cross on a line about batch folders, the ledger, the weather folder or a missing map is not theirs to fix: tell them to send the whole output to whoever maintains the setup (Utkarsh), and stop there.
+
+Several people use the same shared folder. Each person works in batch folders of their own name; never plan, submit, stop or retry in a batch someone else made unless the user says it is theirs.
 
 ## Step 1: the folder and the sheet
 
@@ -180,6 +183,14 @@ With no choice, every ready fire is submitted. A review fire needs its name, its
 
 To keep weather files for some fires (they are otherwise removed after use), add `--save-weather FIRE1,FIRE2` or `--save-weather all`; kept files are read-only and checked against their checksums. Warn the user that `all` needs about 0.4 GB per simulated hour.
 
+### Ready fires now, the rest later
+
+The user does not need every row to be right before starting. The usual way:
+
+1. `wrf-batch submit NAME --email THEIR_EMAIL --status ready` submits everything the plan marked ready.
+2. While those run, go through the `review` and `blocked` fires with the user (reasons and fixes are under Step 2). When the sheet is corrected, they replace it in the batch folder and run `wrf-batch plan NAME` again. This is safe while fires run: started fires are untouched.
+3. `wrf-batch submit NAME --email THEIR_EMAIL --status ready` again adds only the fires that have become ready; they go to the back of the queue. `--status review`, `--only` or `--rows` add the reviewed ones.
+
 When the pilot fires are `done`, and the user agrees to the cost of the rest:
 
 ```bash
@@ -213,6 +224,7 @@ tail -40 /projects/academic/negarkhodoe/wrf/batches/NAME/fires/FIRE/run/rsl.erro
 | failed their checks: A03/A05/A07 (times, fields) | weather hours missing or incomplete | `wrf-batch weather NAME --only FIRE`, then `retry` |
 | failed their checks: B02 (fuel agreement) | the fuel map built does not match LANDFIRE | a setup problem: tell the user to report it to whoever maintains the setup, with GATES.txt |
 | start files failed their checks: C… · the test run failed: D… | setup problem or a model crash at start | report with GATES.txt and `smoke/rsl.error.0000` |
+| not started: not enough disk space | the output would not fit on the project disk | space must be freed first (not by the user deleting things: ask whoever maintains the setup), then `wrf-batch retry NAME --status failed` |
 | the simulation crashed | model error part-way | show the last lines of `run/rsl.error.0000`; CFL errors usually need a smaller `time_step_s` (a setting; changing it needs a new batch for that fire) |
 | ended (TIMEOUT/NODE_FAIL/…) before the checks ran · without a newer restart file | the job died early | `wrf-batch retry NAME FIRE` |
 | reached … after 3 jobs, the most allowed | very slow fire | `retry` gives one more job; for the future give it `Sim_Hours` |
@@ -232,6 +244,10 @@ Useful fire-mesh variables in `wrfout_d02`: `TIGN_G` (ignition time of each cell
 ## Settings
 
 `wrf-batch settings NAME` lists every setting with its meaning. Change one by planning again with `--set key=value`. Most used: `max_sim_hours` (72), `history_minutes` (15), `max_active` (20), `max_fire_cells` (811). Settings apply to fires not yet started.
+
+## Error messages
+
+There is a separate, complete list of every message with its meaning and fix: `tools/wrfgate/SKILL_errors.md` in the repository (also on the website as &quot;AI helper for error messages&quot;). If the user pastes a message you cannot place from the tables above, ask them to paste that helper into the chat, or read it yourself if you can open links.
 
 ## When you cannot place an error: look it up in the repo
 
@@ -256,7 +272,7 @@ curl -fsSL https://raw.githubusercontent.com/utkrshkmr/wrf-manual/main/PATH | gr
 Say which file and lines your answer comes from. If the repo does not cover it, say so plainly rather than guessing.
 </code></pre>
 </div>
-<nav class="pager"><a class="prev" href="settings.html"><small>Previous</small>Settings</a><span></span></nav>
+<nav class="pager"><a class="prev" href="settings.html"><small>Previous</small>Settings</a><a class="next" href="skill-errors.html"><small>Next</small>AI helper for error messages</a></nav>
 <footer class="foot">Checked against the WRF 4.6.0 and WPS 4.6 source. Built from <code>src/skill.md</code>.</footer>
 </article>
 </main>

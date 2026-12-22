@@ -11,6 +11,7 @@ WG_QOS=${WG_QOS:-general-compute}
 
 wg_modules() { module purge >/dev/null 2>&1; module load $WG_MODULES >/dev/null 2>&1 || { echo "error: could not load $WG_MODULES" >&2; return 1; }; }
 wg_die() { echo "error: $*" >&2; exit 1; }
+umask 002   # shared folders: what one person makes, the group can use
 wg_log() { python3 -m wrfgate.ledger log "$@" >/dev/null 2>&1 || echo "warning: could not write the ledger" >&2; }
 wg_start() { # log the full command line as typed (every option), refuse to run if the ledger cannot be written
   WG_CMD="$(basename "$0") ${WG_ARGV% }"; WG_T0=$(date +%s); wg_person >/dev/null 2>&1

@@ -6,7 +6,8 @@ lead: A folder, a sheet and three commands: plan costs nothing and can be repeat
 
 ## Before you start
 
-- You have done [Set up](start.html) once.
+- You have done [Set up](start.html) once, and `wrf-batch check` ends with `ready`.
+- Use a folder name of your own for your batch. Several people can run batches at the same time; each batch is separate.
 - Your sheet is an Excel file (`.xlsx`) or a `.csv` with one fire per row and a header row. It needs at least a name, the ignition latitude and longitude, and the ignition time. [What the sheet needs](sheet.html) lists every column.
 
 ## 1. Make a folder for the batch and put the sheet in it
@@ -119,6 +120,31 @@ wrf-batch submit myfires --email you@buffalo.edu --status ready --dry-run
 - A `blocked` fire is never started. Fix its row in the sheet and plan again.
 - `--rows` and `--only` can be used together with `--status`: then a fire must match both.
 
+### Submit what is ready now, the rest later
+
+You do not have to wait until every row of the sheet is right. A common way to work:
+
+1. Submit every fire the plan marked `ready`. They start running, 20 at a time.
+
+```bash
+wrf-batch submit myfires --email you@buffalo.edu --status ready
+```
+
+2. While those run, look at the fires marked `review` and `blocked`. Correct the sheet where needed ([what each reason means](sheet.html#when-a-row-is-blocked-or-set-aside-for-review)), put the corrected sheet in the batch folder in place of the old one, and plan again. Planning again is safe while fires run: fires that have started keep going untouched, and only the other rows are planned afresh.
+
+```bash
+wrf-batch plan myfires
+```
+
+3. Submit the rest. They join the back of the queue, behind the fires already waiting, and start as earlier ones finish.
+
+```bash
+wrf-batch submit myfires --email you@buffalo.edu --status ready
+wrf-batch submit myfires --email you@buffalo.edu --status review
+```
+
+The first line adds the fires that have become `ready` since last time; fires already submitted are skipped. The second adds the `review` fires you have decided are fine. To add only some of them, use `--only` or `--rows` instead.
+
 ### Keeping the weather files
 
 Normally each fire's weather files are removed once its inputs are made, to save room. To keep them for some fires, name those fires when you submit, or say `all`:
@@ -220,6 +246,7 @@ The first cancels one fire, the second the whole batch; output written so far is
 
 | To | Type |
 | --- | --- |
+| check you are set up | `wrf-batch check` |
 | check a sheet and see the cost | `wrf-batch plan NAME` (the sheet is in `batches/NAME/`) |
 | start fires | `wrf-batch submit NAME --email YOU` |
 | start only some | add `--only FIRE1,FIRE2`, `--rows 12,20-25` or `--status ready` |

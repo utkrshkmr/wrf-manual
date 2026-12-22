@@ -27,6 +27,7 @@
 </ol>
 <h4>Help</h4><ol>
 <li><a href="skill.html"><span class="n">5</span><span>AI chat helper</span></a></li>
+<li><a href="skill-errors.html"><span class="n">6</span><span>AI helper for error messages</span></a></li>
 </ol>
 <button type="button" class="theme-btn" onclick="toggleTheme()">Light / dark</button>
 </nav>
@@ -38,7 +39,8 @@
 <nav class="toc"><b>On this page</b><ul><li><a href="#before-you-start">Before you start</a></li><li><a href="#1-make-a-folder-for-the-batch-and-put-the-sheet-in-it">1. Make a folder for the batch and put the sheet in it</a></li><li><a href="#2-plan">2. Plan</a></li><li><a href="#3-submit">3. Submit</a></li><li><a href="#4-follow-it">4. Follow it</a></li><li><a href="#where-the-results-are">Where the results are</a></li><li><a href="#weather-nothing-to-do">Weather: nothing to do</a></li><li><a href="#stopping-and-starting-again">Stopping, and starting again</a></li><li><a href="#all-the-commands">All the commands</a></li></ul></nav>
 <h2 id="before-you-start">Before you start</h2>
 <ul>
-<li>You have done <a href="start.html">Set up</a> once.</li>
+<li>You have done <a href="start.html">Set up</a> once, and <code>wrf-batch check</code> ends with <code>ready</code>.</li>
+<li>Use a folder name of your own for your batch. Several people can run batches at the same time; each batch is separate.</li>
 <li>Your sheet is an Excel file (<code>.xlsx</code>) or a <code>.csv</code> with one fire per row and a header row. It needs at least a name, the ignition latitude and longitude, and the ignition time. <a href="sheet.html">What the sheet needs</a> lists every column.</li>
 </ul>
 <h2 id="1-make-a-folder-for-the-batch-and-put-the-sheet-in-it">1. Make a folder for the batch and put the sheet in it</h2>
@@ -165,6 +167,25 @@ wrf-batch submit myfires --email you@buffalo.edu --status ready --dry-run
 <li>A <code>blocked</code> fire is never started. Fix its row in the sheet and plan again.</li>
 <li><code>--rows</code> and <code>--only</code> can be used together with <code>--status</code>: then a fire must match both.</li>
 </ul>
+<h3 id="submit-what-is-ready-now-the-rest-later">Submit what is ready now, the rest later</h3>
+<p>You do not have to wait until every row of the sheet is right. A common way to work:</p>
+<ol>
+<li>Submit every fire the plan marked <code>ready</code>. They start running, 20 at a time.</li>
+</ol>
+<pre><code class="language-bash">wrf-batch submit myfires --email you@buffalo.edu --status ready
+</code></pre>
+<ol>
+<li>While those run, look at the fires marked <code>review</code> and <code>blocked</code>. Correct the sheet where needed (<a href="sheet.html#when-a-row-is-blocked-or-set-aside-for-review">what each reason means</a>), put the corrected sheet in the batch folder in place of the old one, and plan again. Planning again is safe while fires run: fires that have started keep going untouched, and only the other rows are planned afresh.</li>
+</ol>
+<pre><code class="language-bash">wrf-batch plan myfires
+</code></pre>
+<ol>
+<li>Submit the rest. They join the back of the queue, behind the fires already waiting, and start as earlier ones finish.</li>
+</ol>
+<pre><code class="language-bash">wrf-batch submit myfires --email you@buffalo.edu --status ready
+wrf-batch submit myfires --email you@buffalo.edu --status review
+</code></pre>
+<p>The first line adds the fires that have become <code>ready</code> since last time; fires already submitted are skipped. The second adds the <code>review</code> fires you have decided are fine. To add only some of them, use <code>--only</code> or <code>--rows</code> instead.</p>
 <h3 id="keeping-the-weather-files">Keeping the weather files</h3>
 <p>Normally each fire's weather files are removed once its inputs are made, to save room. To keep them for some fires, name those fires when you submit, or say <code>all</code>:</p>
 <pre><code class="language-bash">wrf-batch submit myfires --email you@buffalo.edu --only CANYON_2025,LONG_2024 --save-weather CANYON_2025
@@ -276,6 +297,10 @@ wrf-batch retry myfires --status failed
 </tr>
 </thead>
 <tbody>
+<tr>
+<td>check you are set up</td>
+<td><code>wrf-batch check</code></td>
+</tr>
 <tr>
 <td>check a sheet and see the cost</td>
 <td><code>wrf-batch plan NAME</code> (the sheet is in <code>batches/NAME/</code>)</td>

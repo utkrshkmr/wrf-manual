@@ -80,6 +80,7 @@ It starts the step that stopped, not the whole fire, and a simulation continues 
 | weather and map files failed their checks: B02_fuel_agreement | The fuel map that was built does not match LANDFIRE | A setup problem, not yours: tell whoever maintains the setup |
 | start files failed their checks: C… | The model's start files do not match the sheet's times or ignition point | A setup problem: report it with the fire's `gates/GATES.txt` |
 | the test run failed: D… | The model crashed in its first two simulated minutes | Report it with `gates/GATES.txt` and `smoke/rsl.error.0000` |
+| not started: not enough disk space | The fire's output would not fit in the project folder beside the fires already simulating | Free space (move finished fires' output elsewhere), then `wrf-batch retry myfires --status failed` |
 | the simulation crashed | The model stopped with an error part-way | `gates/GATES.txt` has the last time reached. A smaller `time_step_s` often gets a crashed fire through; ask before changing it |
 | the job ended (TIMEOUT) without finishing and without a newer restart file | The job ran out of time before saving a state to resume from | `retry`; if it repeats, the fire is far slower than measured: report it |
 | reached … after 3 jobs, the most allowed | Three 72-hour jobs were not enough | `retry` gives it one more job from where it stopped. For the future, shorten such fires with `Sim_Hours` |

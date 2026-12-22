@@ -26,16 +26,16 @@ wrf-me --name "Your Name" --email you@buffalo.edu
 ## Check it worked
 
 ```bash
-wrf-batch status
+wrf-batch check
 ```
 
-You should see a list of batches, or the line `no batches yet`.
+It looks at everything you need (your profile, the shared folders, the maps, the programs) and prints one line for each, with a tick or a cross. The last line should say `ready`.
 
 | If you see | Do this |
 | --- | --- |
 | `command not found` | Run the second line again, or log out and back in |
 | `no profile for …` | Run the `wrf-me` line again |
-| `Permission denied` | Your account is not in the lab's group yet: ask the lab |
+| `Permission denied`, or a cross on a line about folders, the ledger or weather | The shared folders are not open to you yet. Send the output to whoever maintains the setup |
 
 ## Emails
 

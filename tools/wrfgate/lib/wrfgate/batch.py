@@ -129,7 +129,7 @@ def fdir(name, fid):
 def load_plan(name):
     p = os.path.join(bdir(name), "plan.json")
     if not os.path.exists(p):
-        raise SystemExit(f"no batch called {name} (make it with: wrf-batch plan SHEET --name {name})")
+        raise SystemExit(f"no batch called {name}. Make the folder {bdir(name)}, put the sheet in it, then: wrf-batch plan {name}")
     d = json.load(open(p))
     for e in d["fires"]:
         for k in ("ignition", "start", "end"):
@@ -147,8 +147,10 @@ def save_plan(name, cfg, fires, meta):
             if d.get(k):
                 d[k] = d[k].isoformat()
         out.append(d)
-    with open(os.path.join(bdir(name), "plan.json"), "w") as f:
+    pj = os.path.join(bdir(name), "plan.json")          # written whole, then swapped in: running jobs read this file
+    with open(pj + ".tmp", "w") as f:
         json.dump(dict(meta, conf=cfg, fires=out), f, indent=1)
+    os.replace(pj + ".tmp", pj)
     with open(os.path.join(bdir(name), "plan.csv"), "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=planner.COLUMNS)
         w.writeheader()
@@ -434,6 +436,12 @@ def cmd_plan(a):
     say()
     say(pretty(txt))
     r = sorted((e for e in fires if e["status"] == "ready"), key=lambda e: e["est_core_h"])
+    out_gb = sum(e.get("est_output_gb", 0) for e in fires if e["status"] != "blocked")
+    free_gb = shutil.disk_usage(bdir(name)).free / 1e9
+    if out_gb > free_gb:
+        say()
+        warn(f"disk: the runnable fires would write about {out_gb:,.0f} GB and {free_gb:,.0f} GB are free. Fires are only started while there is room for them; "
+             f"the rest will stop with 'not enough disk space' until space is freed.")
     if r:
         nxt(f"try two small fires first   wrf-batch submit {name} --email YOU@buffalo.edu --only {','.join(e['id'] for e in r[:2])}",
             f"or pick by row number       wrf-batch submit {name} --email YOU@buffalo.edu --rows {r[0]['row']}",
@@ -785,6 +793,18 @@ def submit_x(name, e, cfg, st):
         s["nodes"], s["ranks"] = st["sizing"]["nodes"], st["sizing"]["ranks"]
     hours = float(min(cfg["wall_limit_h"], max(2, math.ceil(s["wall_h"]))))
     cost = s["nodes"] * int(cfg["cores_per_node"]) * hours
+    if seg == 1 and begin == e["start"]:          # room for this fire's output, beside what the fires already simulating will still write
+        _, fires_ = load_plan(name)
+        others = sum(x.get("est_output_gb", 0) for x in fires_ if x["id"] != e["id"]
+                     and (state(name, x["id"]) or {}).get("stage") == "X" and (state(name, x["id"]) or {}).get("status") == "queued")
+        free = shutil.disk_usage(d).free / 1e9
+        need = e.get("est_output_gb", 0) * 1.1 + float(cfg["min_free_gb"])
+        if free - others < need:
+            put_state(name, e["id"], st, event="no_room", stage="X", status="failed",
+                      detail=f"not started: not enough disk space. This fire's output needs about {e.get('est_output_gb', 0):,.0f} GB; {free:,.0f} GB are free and "
+                             f"{others:,.0f} GB of that is spoken for by fires now simulating. Free some space, then: wrf-batch retry {name} {e['id']}")
+            log("batch_no_room", batch=name, fire=e["id"], free_gb=round(free), need_gb=round(need), others_gb=round(others))
+            return None
     with Lock(os.path.join(bdir(name), ".budget.lock")):
         b = budget(name)
         b["fires"].setdefault(e["id"], {})[f"X{seg}"] = round(cost, 1)
@@ -964,6 +984,21 @@ def prune_weather(name, fid, cfg, fires, keep_for=None):
     for e in fires:                      # hours of fires whose weather is to be kept are never removed
         if e.get("start") and keep_for is None and e["id"] in saved:
             needed.update(hrrr.hours(e["start"], e["end"]))
+    if keep_for is None:                 # nor hours that a fire in someone else's batch is preparing with, or keeps
+        for other in sorted(os.listdir(os.path.join(ROOT, "batches"))):
+            if other == name or not os.path.exists(os.path.join(bdir(other), "plan.json")):
+                continue
+            try:
+                _, ofires = load_plan(other)
+                osaved = saved_weather(other)
+                for e in ofires:
+                    if not e.get("start"):
+                        continue
+                    st = state(other, e["id"])
+                    if "all" in osaved or e["id"] in osaved or (st and st.get("stage") == "W" and st.get("status") == "queued"):
+                        needed.update(hrrr.hours(e["start"], e["end"]))
+            except Exception:
+                continue
     for e in fires:
         if e["id"] == fid or not e.get("start"):
             continue
@@ -1255,6 +1290,80 @@ def cmd_submit(a):
         "you can log out; each fire moves through its steps by itself")
 
 
+def cmd_check(a):
+    """Is this person, on this machine, ready to plan and submit? Every line is one thing looked at."""
+    import getpass
+    title("Check: are you ready to run a batch?")
+    n = {"bad": 0, "warn": 0}
+
+    def line(ok_, text, fix="", soft=False):
+        if ok_:
+            good(text)
+        else:
+            (warn if soft else bad)(text + (f"   {SYM['arrow']} {fix}" if fix else ""))
+            n["warn" if soft else "bad"] += 1
+
+    def writable(path, kind="folder"):
+        if not os.path.exists(path):
+            return False
+        if kind == "file":
+            return os.access(path, os.W_OK)
+        try:
+            probe = os.path.join(path, f".check_{getpass.getuser()}_{os.getpid()}")
+            open(probe, "w").close(); os.remove(probe)
+            return True
+        except OSError:
+            return False
+    user = getpass.getuser()
+    owner = "whoever maintains the setup"
+    pr = person()
+    line(bool(pr.get("NAME")), f"profile for {user}: {pr.get('NAME', 'none')}", "wrf-me --name 'Your Name' --email you@buffalo.edu")
+    line(os.path.isdir(ROOT) and os.access(ROOT, os.R_OK), f"shared folder readable: {ROOT}", "your account is not in the lab's group; ask the lab")
+    line(writable(os.path.join(ROOT, "batches")), "you can make batch folders", f"ask {owner} to run install.sh again (it opens the shared folders to the group)")
+    led = os.path.join(ROOT, "ledger", "commands.jsonl")
+    line(writable(led, "file") if os.path.exists(led) else writable(os.path.join(ROOT, "ledger")), "you can write the record of who ran what (the ledger)",
+         f"ask {owner} to run install.sh again")
+    wdir = planner.root_path(planner.DEFAULTS["weather_dir"])
+    line(writable(wdir), "you can write the weather folder", f"ask {owner} to run install.sh again")
+    locked = [d_ for d_ in glob.glob(os.path.join(wdir, "hrrr.*", "conus")) if not os.access(d_, os.W_OK)]
+    line(not locked, f"every dated weather folder is open to you ({len(glob.glob(os.path.join(wdir, 'hrrr.*', 'conus')))} looked at)",
+         f"{len(locked)} are closed, for example {locked[0] if locked else ''}; ask {owner} to run install.sh again")
+    man = os.path.join(wdir, "MANIFEST.sha256")
+    lk = os.path.join(wdir, ".manifest.lock")
+    line((not os.path.exists(man) or writable(man, "file")) and (not os.path.exists(lk) or writable(lk, "file")), "you can add to the weather checksum list", f"ask {owner} to run install.sh again")
+    for rel, what in (("tables/fire/GEOGRID.TBL", "table of fuel and terrain maps"), ("tables/fire/METGRID.TBL", "metgrid table"), ("tables/fire/Vtable.HRRR.prs", "HRRR variable table"),
+                      ("static/WPS_GEOG", "WPS geography data"), (planner.DEFAULTS["terrain_layer"], "fine terrain map")):
+        line(os.path.exists(os.path.join(ROOT, rel)), f"{what}: {rel}", f"missing; tell {owner}")
+    rel_, listed = planner.releases_available(planner.DEFAULTS)
+    line(listed, "fuel maps installed: " + (", ".join(f"LF{y}" for y in rel_) if listed else "none found"), f"tell {owner}")
+    for f in ("namelist.input", "namelist.fire.sb40"):
+        line(os.path.isfile(os.path.join(HOME, "templates", f)), f"model settings template: {f}", f"the release is incomplete; tell {owner}")
+    for exe in ("sbatch", "squeue", "sacct", "srun", "curl"):
+        line(bool(shutil.which(exe)), f"command found: {exe}", "not on a CCR login node?")
+    for exe in ("geogrid.exe", "ungrib.exe", "metgrid.exe"):
+        line(bool(shutil.which(exe)), f"WPS program found: {exe}", "the WPS module did not load; run: source " + os.path.join(HOME, "setup.sh"))
+    line(bool(tables_dir()), "WRF's run tables found", "the WRF module did not load")
+    line(bool(shutil.which("real.exe")) or bool(tables_dir() and os.path.exists(os.path.join(tables_dir(), "real.exe")))
+         or bool(glob.glob(os.path.join(os.environ.get("EBROOTWRF", "/nonexistent"), "**", "real.exe"), recursive=True)), "WRF programs found: real.exe, wrf.exe", "the WRF module did not load")
+    try:
+        import numpy, netCDF4          # noqa: F401
+        line(True, f"Python {sys.version_info.major}.{sys.version_info.minor} with numpy and netCDF4")
+    except Exception as ex:
+        line(False, f"Python cannot load numpy or netCDF4 ({ex})", f"tell {owner}")
+    if not a.offline:
+        r = run_cmd(["curl", "-sI", "-m", "20", hrrr.URL.format(c=_dt.datetime(2025, 8, 7, 18), f=0)])
+        line(r.returncode == 0 and " 200" in (r.stdout or "").split("\n")[0], "NOAA's weather archive can be reached from here", "no way out to the internet from this machine", soft=True)
+    free = shutil.disk_usage(ROOT).free / 1e9
+    line(free > 200, f"free space in the project folder: {free:,.0f} GB", "under 200 GB: large fires will not fit", soft=True)
+    say()
+    if n["bad"]:
+        bad(f"{n['bad']} things must be fixed before you plan or submit" + (f" ({n['warn']} more to look at)" if n["warn"] else ""))
+        return 1
+    good("ready" + (f" ({n['warn']} things to look at, marked !)" if n["warn"] else ""))
+    nxt(f"make a folder for your batch   mkdir {os.path.join(ROOT, 'batches')}/YOUR_BATCH_NAME",
+        "put your sheet in it, then    wrf-batch plan YOUR_BATCH_NAME")
+
+
 def pump(name):
     """Start queued fires while fewer than max_active are in progress. Returns the fires started."""
     cfg, fires = load_plan(name)
@@ -1489,13 +1598,15 @@ def main(argv=None):
     p.add_argument("--include-review", action="store_true"); p.add_argument("--max-active", type=int); p.add_argument("--dry-run", action="store_true")
     p = sub.add_parser("status"); p.add_argument("name", nargs="?"); p.add_argument("--all", action="store_true")
     p = sub.add_parser("settings"); p.add_argument("name", nargs="?")
+    p = sub.add_parser("check"); p.add_argument("--offline", action="store_true")
     p = sub.add_parser("retry"); p.add_argument("name"); p.add_argument("id", nargs="?"); p.add_argument("--status")
     p = sub.add_parser("stop"); p.add_argument("name"); p.add_argument("id", nargs="?")
     p = sub.add_parser("advance"); p.add_argument("name"); p.add_argument("id"); p.add_argument("--job")
     for n in ("job-wps", "job-prep", "job-run"):
         p = sub.add_parser(n); p.add_argument("name"); p.add_argument("id"); p.add_argument("--ranks", type=int, default=1)
     a = ap.parse_args(argv)
-    fn = {"plan": cmd_plan, "weather": cmd_weather, "submit": cmd_submit, "status": cmd_status, "settings": cmd_settings, "retry": cmd_retry, "stop": cmd_stop,
+    os.umask(0o002)                      # shared folders: what one person makes, the group can use
+    fn = {"plan": cmd_plan, "weather": cmd_weather, "submit": cmd_submit, "status": cmd_status, "settings": cmd_settings, "check": cmd_check, "retry": cmd_retry, "stop": cmd_stop,
           "advance": cmd_advance, "job-wps": job_wps, "job-prep": job_prep, "job-run": job_run}[a.cmd]
     rc = fn(a)
     sys.exit(rc or 0)
