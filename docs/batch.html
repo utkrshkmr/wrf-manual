@@ -77,7 +77,7 @@ Review:
 <p>Read three things in it:</p>
 <ol>
 <li><strong>Blocked and review.</strong> Each line says which row and why. <a href="sheet.html#when-a-row-is-blocked-or-set-aside-for-review">What the sheet needs</a> says what to do about each reason. Fix the sheet and run <code>plan</code> again; it replaces the plan.</li>
-<li><strong>Compute.</strong> This is the most the batch should need, in core-hours. You will give a budget in step 3.</li>
+<li><strong>Compute.</strong> How much cluster time the fires should need, in core-hours (one processor core for one hour). It is an upper estimate. Check it is an amount you are willing to use before you submit many fires.</li>
 <li><strong>Output.</strong> Check the project folder has room for it. <code>df -h /projects/academic/negarkhodoe</code> shows what is free. If it does not fit, simulate fewer hours, save pictures less often (<code>--set history_minutes=30</code>), or submit the fires a few at a time.</li>
 </ol>
 <p>The same summary is saved as <code>PLAN.txt</code>, and the full plan, one line per fire, as <code>plan.csv</code> (it opens in Excel):</p>
@@ -89,9 +89,9 @@ Review:
 </code></pre>
 <p>All such knobs are on the <a href="settings.html">Settings</a> page.</p>
 <h2 id="3-submit">3. Submit</h2>
-<p>Give your email address every time you submit. The cluster sends that address a message when each of these fires finishes or fails.</p>
+<p>Give your email address every time you submit. The cluster sends that address a message when each job of these fires starts, ends or fails.</p>
 <p>Start with two or three fires, to see everything work before spending on the rest:</p>
-<pre><code class="language-bash">wrf-batch submit myfires --email you@buffalo.edu --budget 20000 --only CANYON_2025,LONG_2024
+<pre><code class="language-bash">wrf-batch submit myfires --email you@buffalo.edu --only CANYON_2025,LONG_2024
 </code></pre>
 <div class="tbl"><table>
 <thead>
@@ -104,10 +104,6 @@ Review:
 <tr>
 <td><code>--email</code></td>
 <td>Where the notices for these fires go. Required every time</td>
-</tr>
-<tr>
-<td><code>--budget</code></td>
-<td>The most core-hours the whole batch may use. Required the first time. Nothing is started that would go over it. To raise it later without adding fires: <code>wrf-batch budget myfires 40000</code></td>
 </tr>
 <tr>
 <td><code>--only</code></td>
@@ -159,9 +155,9 @@ Review:
 </tr>
 </tbody>
 </table></div>
-<pre><code class="language-bash">wrf-batch submit myfires --email you@buffalo.edu --budget 20000 --rows 12,20-25
-wrf-batch submit myfires --email you@buffalo.edu --budget 400000 --status ready
-wrf-batch submit myfires --email you@buffalo.edu --budget 400000 --status ready --dry-run
+<pre><code class="language-bash">wrf-batch submit myfires --email you@buffalo.edu --rows 12,20-25
+wrf-batch submit myfires --email you@buffalo.edu --status ready
+wrf-batch submit myfires --email you@buffalo.edu --status ready --dry-run
 </code></pre>
 <ul>
 <li>With no choice given, every <code>ready</code> fire is submitted.</li>
@@ -171,15 +167,47 @@ wrf-batch submit myfires --email you@buffalo.edu --budget 400000 --status ready 
 </ul>
 <h3 id="keeping-the-weather-files">Keeping the weather files</h3>
 <p>Normally each fire's weather files are removed once its inputs are made, to save room. To keep them for some fires, name those fires when you submit, or say <code>all</code>:</p>
-<pre><code class="language-bash">wrf-batch submit myfires --email you@buffalo.edu --budget 20000 --only CANYON_2025,LONG_2024 --save-weather CANYON_2025
-wrf-batch submit myfires --email you@buffalo.edu --budget 400000 --status ready --save-weather all
+<pre><code class="language-bash">wrf-batch submit myfires --email you@buffalo.edu --only CANYON_2025,LONG_2024 --save-weather CANYON_2025
+wrf-batch submit myfires --email you@buffalo.edu --status ready --save-weather all
 </code></pre>
 <p>Kept files are made read-only, and every one is checked against its recorded checksum before the fire goes on. Weather takes about 0.4 GB per simulated hour, so <code>all</code> on a large sheet needs a lot of room.</p>
-<p>After <code>submit</code> you can log out. Each fire moves through its steps by itself, at most 10 fires at a time.</p>
+<h3 id="how-many-run-at-once">How many run at once</h3>
+<p>Up to 20 fires are in progress at the same time. The rest wait in the batch's queue, and each time a fire is done the next one starts by itself. Nothing else limits it: every fire you submit will run. To use a different number, add <code>--max-active</code>:</p>
+<pre><code class="language-bash">wrf-batch submit myfires --email you@buffalo.edu --status ready --max-active 5
+</code></pre>
+<h3 id="fewer-emails">Fewer emails</h3>
+<p>By default you get a message for everything: each of a fire's three jobs starting, ending or failing. To get less, add <code>--mail</code>:</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Add</th>
+<th>You get</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>nothing</td>
+<td>everything (the same as <code>--mail ALL</code>)</td>
+</tr>
+<tr>
+<td><code>--mail END,FAIL</code></td>
+<td>a message when a job ends or fails</td>
+</tr>
+<tr>
+<td><code>--mail FAIL</code></td>
+<td>a message only when a job fails</td>
+</tr>
+<tr>
+<td><code>--mail NONE</code></td>
+<td>no mail</td>
+</tr>
+</tbody>
+</table></div>
+<p>After <code>submit</code> you can log out. Each fire moves through its steps by itself.</p>
 <h2 id="4-follow-it">4. Follow it</h2>
 <pre><code class="language-bash">wrf-batch status myfires
 </code></pre>
-<pre><code class="language-text">Batch myfires   2026-12-21 14:02   budget 4,410 of 20,000 core-hours committed or used
+<pre><code class="language-text">Batch myfires   2026-12-21 14:02   4,410 core-hours used or set aside so far
   done: 1, running: 1
 
 FIRE          STAGE                       STATE    JOB       REACHED      DONE GATES                CORE-H  NOTE
@@ -238,7 +266,7 @@ wrf-batch stop myfires
 wrf-batch retry myfires CANYON_2025
 wrf-batch retry myfires --status failed
 </code></pre>
-<p>The first cancels one fire, the second the whole batch; output written so far is kept. <code>retry</code> starts a stopped or failed fire again at the step where it stopped. With <code>--status failed</code> (or <code>held</code>, or <code>stopped</code>) it does that for every fire in that state.</p>
+<p>The first cancels one fire, the second the whole batch; output written so far is kept. <code>retry</code> starts a stopped or failed fire again at the step where it stopped. With <code>--status failed</code> (or <code>stopped</code>) it does that for every fire in that state.</p>
 <h2 id="all-the-commands">All the commands</h2>
 <div class="tbl"><table>
 <thead>
@@ -254,7 +282,7 @@ wrf-batch retry myfires --status failed
 </tr>
 <tr>
 <td>start fires</td>
-<td><code>wrf-batch submit NAME --email YOU --budget CORE_HOURS</code></td>
+<td><code>wrf-batch submit NAME --email YOU</code></td>
 </tr>
 <tr>
 <td>start only some</td>
@@ -263,6 +291,10 @@ wrf-batch retry myfires --status failed
 <tr>
 <td>keep some fires' weather</td>
 <td>add <code>--save-weather FIRE1,FIRE2</code> or <code>--save-weather all</code></td>
+</tr>
+<tr>
+<td>change how many run at once, or how much mail</td>
+<td>add <code>--max-active 5</code>, <code>--mail END,FAIL</code></td>
 </tr>
 <tr>
 <td>see every fire that has been submitted</td>
@@ -279,10 +311,6 @@ wrf-batch retry myfires --status failed
 <tr>
 <td>cancel one fire, or the whole batch</td>
 <td><code>wrf-batch stop NAME FIRE</code> or <code>wrf-batch stop NAME</code></td>
-</tr>
-<tr>
-<td>see or raise the budget (adds no fire)</td>
-<td><code>wrf-batch budget NAME</code> or <code>wrf-batch budget NAME CORE_HOURS</code></td>
 </tr>
 <tr>
 <td>see the settings</td>

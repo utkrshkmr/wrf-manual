@@ -50,7 +50,7 @@
 <h2 id="good-to-know">Good to know</h2>
 <ul>
 <li><strong>It works one step at a time.</strong> Run only the block it just gave you, and paste back all of the output, including errors.</li>
-<li><strong>It asks before spending.</strong> Before any <code>submit</code> it states how many fires, the estimated core-hours and the budget, and waits for your yes. It starts with two or three fires.</li>
+<li><strong>It asks before spending.</strong> Before any <code>submit</code> it states how many fires and the estimated core-hours, and waits for your yes. It starts with two or three fires.</li>
 <li><strong>It never deletes.</strong> It will not give you a command that removes or overwrites anything in the shared folder.</li>
 <li><strong>It asks you for facts.</strong> Where your sheet is, what to call the batch and how much you may spend come from you. It will not make up a fire's coordinates or times.</li>
 <li><strong>If it goes off track</strong> (a hand-written <code>sbatch</code>, an edit inside a batch folder, "just delete it"), say "follow the skill's rules" or start a new chat and paste the skill again.</li>
@@ -71,15 +71,15 @@ Manual, if you can open links: https://utkrshkmr.github.io/wrf-manual/docs/batch
 - Give **one step at a time**: the commands for that step in one code block, then say what output to paste back.
 - Use **absolute paths and no `cd`**, and no comments inside command blocks.
 - Base every conclusion on the output they pasted, and quote the lines that matter. If something is missing, ask for the exact command output rather than guessing.
-- Ask for facts you do not have (what they want to call the batch, how many core-hours they may spend). Never invent them, and never invent a fire's coordinates or times.
+- Ask for facts you do not have (what they want to call the batch, their email address). Never invent them, and never invent a fire's coordinates or times.
 - The user may not be a programmer. Say what a command does in a sentence before giving it.
 
 ## Rules (never break these)
 
 1. **Never give a command that deletes or overwrites** anything under `/projects/academic/negarkhodoe/` (no `rm`, no `&gt;` onto existing files). The one exception is `wrf-batch weather NAME --remove`, and only when the user asks for it in so many words.
 2. **Never give hand-written `sbatch` commands** for WPS, real.exe or wrf.exe. Only `wrf-batch` submits jobs.
-3. **Never edit** files inside a batch folder (`plan.json`, `state.json`, `budget.json`, `fire.yaml`, anything in `inputs/` or `gates/`) or the ledger. To change a plan, change the sheet or a setting and run `plan` again.
-4. **Before any `submit`, state the cost and wait for a yes**: how many fires, the plan's core-hour estimate for them, and the budget you are about to set.
+3. **Never edit** files inside a batch folder (`plan.json`, `state.json`, `queue.json`, `fire.yaml`, anything in `inputs/` or `gates/`) or the ledger. To change a plan, change the sheet or a setting and run `plan` again.
+4. **Before any `submit`, state the cost and wait for a yes**: how many fires and the plan's core-hour estimate for them. Nothing caps the spending: every submitted fire will run.
 5. **Start small.** The first `submit` of a new batch is two or three fires with `--only`. Submit the rest only after those have finished.
 6. **Never suggest loosening a check.** A failed check means the sheet, the setup or the data must be fixed.
 7. Do not touch jobs the user did not start (`scancel` only through `wrf-batch stop`).
@@ -164,10 +164,10 @@ Every `submit` needs the user's email address (`--email`); notices for those fir
 Pick two or three ready fires from the plan with the user (small ones; from different years if the sheet spans many). State the cost, wait for a yes, then:
 
 ```bash
-wrf-batch submit NAME --email THEIR_EMAIL --budget CORE_HOURS --only FIRE1,FIRE2
+wrf-batch submit NAME --email THEIR_EMAIL --only FIRE1,FIRE2
 ```
 
-`--budget` is the most core-hours the whole batch may use (required the first time; give it again to raise it). Ways to choose fires, all from the same folder, as often as needed (fires already submitted are left alone):
+Up to 20 fires are in progress at once; the rest wait in the batch's queue and each starts by itself when another is done (`--max-active N` changes the number). By default the user gets mail whenever a job of a fire starts, ends or fails; `--mail END,FAIL`, `--mail FAIL` or `--mail NONE` reduce it. Ways to choose fires, all from the same folder, as often as needed (fires already submitted are left alone):
 
 | To submit | Add |
 | --- | --- |
@@ -183,7 +183,7 @@ To keep weather files for some fires (they are otherwise removed after use), add
 When the pilot fires are `done`, and the user agrees to the cost of the rest:
 
 ```bash
-wrf-batch submit NAME --email THEIR_EMAIL --budget BIGGER_CORE_HOURS --status ready
+wrf-batch submit NAME --email THEIR_EMAIL --status ready
 ```
 
 ## Step 5: follow it
@@ -194,7 +194,7 @@ wrf-batch status NAME
 
 Columns: STAGE (`W` weather and maps, `P` start files and test run, `X` simulation), STATE, JOB, REACHED and DONE (simulated time reached, percent), GATES (checks A to E: `P` pass, `W` warning, `F` fail, `-` not yet), CORE-H, NOTE.
 
-Only submitted fires are listed (`--all` adds the rest). States: `waiting` (queued inside the batch: limit of 10 fires at once, or budget), `pending`/`running` (on the cluster), `held` (the simulation would exceed the budget; nothing submitted), `failed`, `stopped`, `done`.
+Only submitted fires are listed (`--all` adds the rest). States: `waiting` (in the batch's queue until one of the 20 fires in progress is done), `pending`/`running` (on the cluster), `failed`, `stopped`, `done`.
 
 ## Step 6: when a fire stops
 
@@ -209,7 +209,6 @@ tail -40 /projects/academic/negarkhodoe/wrf/batches/NAME/fires/FIRE/run/rsl.erro
 | Note | Cause | Next |
 | --- | --- | --- |
 | weather could not be downloaded | the job's node could not reach NOAA's archive | `wrf-batch weather NAME --only FIRE` on the login node, then `wrf-batch retry NAME FIRE` |
-| would go over the budget · the next job needs N core-hours | budget too small | with the user's yes: `wrf-batch budget NAME BIGGER` (raises the budget, adds no fire), then `wrf-batch retry NAME --status held` |
 | failed their checks: A19/A21 (ignition) | ignition outside the fire area or on unburnable ground | check the coordinates in the sheet |
 | failed their checks: A03/A05/A07 (times, fields) | weather hours missing or incomplete | `wrf-batch weather NAME --only FIRE`, then `retry` |
 | failed their checks: B02 (fuel agreement) | the fuel map built does not match LANDFIRE | a setup problem: tell the user to report it to whoever maintains the setup, with GATES.txt |
@@ -219,7 +218,7 @@ tail -40 /projects/academic/negarkhodoe/wrf/batches/NAME/fires/FIRE/run/rsl.erro
 | reached … after 3 jobs, the most allowed | very slow fire | `retry` gives one more job; for the future give it `Sim_Hours` |
 | stopped early: the fire reached the edge of its area | the fire outgrew its simulated area | output so far is good; for the rest, give a larger extent in the sheet and run it in a new batch |
 
-`retry` restarts only the step that stopped, and a simulation resumes from its last saved state. `wrf-batch retry NAME --status failed` (or `held`, `stopped`) does it for every fire in that state. `wrf-batch stop NAME FIRE` cancels one fire; `wrf-batch stop NAME` the whole batch.
+`retry` restarts only the step that stopped, and a simulation resumes from its last saved state. `wrf-batch retry NAME --status failed` (or `stopped`) does it for every fire in that state. `wrf-batch stop NAME FIRE` cancels one fire; `wrf-batch stop NAME` the whole batch.
 
 ## Step 7: results
 
@@ -232,7 +231,7 @@ Useful fire-mesh variables in `wrfout_d02`: `TIGN_G` (ignition time of each cell
 
 ## Settings
 
-`wrf-batch settings NAME` lists every setting with its meaning. Change one by planning again with `--set key=value`. Most used: `max_sim_hours` (72), `history_minutes` (15), `max_active` (10), `max_fire_cells` (811). Settings apply to fires not yet started.
+`wrf-batch settings NAME` lists every setting with its meaning. Change one by planning again with `--set key=value`. Most used: `max_sim_hours` (72), `history_minutes` (15), `max_active` (20), `max_fire_cells` (811). Settings apply to fires not yet started.
 
 ## When you cannot place an error: look it up in the repo
 
@@ -243,7 +242,7 @@ Base address for raw files: `https://raw.githubusercontent.com/utkrshkmr/wrf-man
 | The problem is about | Read |
 | --- | --- |
 | a plan message (blocked, review, sizes, cost) | `tools/wrfgate/lib/wrfgate/plan.py`, `src/sheet.md` |
-| a status note, retry, budget, job chain | `tools/wrfgate/lib/wrfgate/batch.py`, `src/status.md`, `src/how.md` |
+| a status note, retry, the queue, job chain | `tools/wrfgate/lib/wrfgate/batch.py`, `src/status.md`, `src/how.md` |
 | a check named A.. to E.. | `tools/wrfgate/lib/wrfgate/gate_a.py` … `gate_e.py`, `src/gates.md` |
 | weather download | `tools/wrfgate/lib/wrfgate/hrrr.py`, `src/ungrib.md` |
 | geogrid, ungrib, metgrid messages | `src/geogrid.md`, `src/ungrib.md`, `src/metgrid.md` |

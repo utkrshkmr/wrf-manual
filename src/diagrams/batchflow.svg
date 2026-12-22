@@ -24,6 +24,6 @@
 <text x="210" y="382" class="t-small">The status table shows the reason in a sentence. The other fires carry on, and the next fire in the queue starts.</text>
 <text x="210" y="398" class="t-small">Nothing expensive is submitted before the cheap step in front of it has passed.</text>
 <rect x="20" y="190" width="150" height="216" rx="10" class="box-green"/>
-<text x="34" y="214" class="t-name">Budget</text><text x="34" y="236" class="t-small">You give the most</text><text x="34" y="252" class="t-small">core-hours the batch</text><text x="34" y="268" class="t-small">may use. A run that</text><text x="34" y="284" class="t-small">would go over it is</text><text x="34" y="300" class="t-small">held, not submitted.</text>
-<text x="34" y="330" class="t-name">Queue</text><text x="34" y="352" class="t-small">At most 10 fires are</text><text x="34" y="368" class="t-small">in progress at once;</text><text x="34" y="384" class="t-small">the rest start as</text><text x="34" y="400" class="t-small">others finish.</text>
+<text x="34" y="214" class="t-name">The queue</text><text x="34" y="236" class="t-small">Up to 20 fires are</text><text x="34" y="252" class="t-small">in progress at once.</text><text x="34" y="268" class="t-small">The rest wait, and</text><text x="34" y="284" class="t-small">each time one is</text><text x="34" y="300" class="t-small">done the next starts</text><text x="34" y="316" class="t-small">by itself.</text>
+<text x="34" y="346" class="t-name">Email</text><text x="34" y="368" class="t-small">You are told when</text><text x="34" y="384" class="t-small">each job starts,</text><text x="34" y="400" class="t-small">ends or fails.</text>
 </svg>

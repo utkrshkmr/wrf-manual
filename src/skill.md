@@ -18,7 +18,7 @@ lead: One block of text you paste at the start of a chat with any AI assistant. 
 ## Good to know
 
 - **It works one step at a time.** Run only the block it just gave you, and paste back all of the output, including errors.
-- **It asks before spending.** Before any `submit` it states how many fires, the estimated core-hours and the budget, and waits for your yes. It starts with two or three fires.
+- **It asks before spending.** Before any `submit` it states how many fires and the estimated core-hours, and waits for your yes. It starts with two or three fires.
 - **It never deletes.** It will not give you a command that removes or overwrites anything in the shared folder.
 - **It asks you for facts.** Where your sheet is, what to call the batch and how much you may spend come from you. It will not make up a fire's coordinates or times.
 - **If it goes off track** (a hand-written `sbatch`, an edit inside a batch folder, "just delete it"), say "follow the skill's rules" or start a new chat and paste the skill again.

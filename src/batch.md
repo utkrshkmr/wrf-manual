@@ -60,7 +60,7 @@ Review:
 Read three things in it:
 
 1. **Blocked and review.** Each line says which row and why. [What the sheet needs](sheet.html#when-a-row-is-blocked-or-set-aside-for-review) says what to do about each reason. Fix the sheet and run `plan` again; it replaces the plan.
-2. **Compute.** This is the most the batch should need, in core-hours. You will give a budget in step 3.
+2. **Compute.** How much cluster time the fires should need, in core-hours (one processor core for one hour). It is an upper estimate. Check it is an amount you are willing to use before you submit many fires.
 3. **Output.** Check the project folder has room for it. `df -h /projects/academic/negarkhodoe` shows what is free. If it does not fit, simulate fewer hours, save pictures less often (`--set history_minutes=30`), or submit the fires a few at a time.
 
 The same summary is saved as `PLAN.txt`, and the full plan, one line per fire, as `plan.csv` (it opens in Excel):
@@ -80,18 +80,17 @@ All such knobs are on the [Settings](settings.html) page.
 
 ## 3. Submit
 
-Give your email address every time you submit. The cluster sends that address a message when each of these fires finishes or fails.
+Give your email address every time you submit. The cluster sends that address a message when each job of these fires starts, ends or fails.
 
 Start with two or three fires, to see everything work before spending on the rest:
 
 ```bash
-wrf-batch submit myfires --email you@buffalo.edu --budget 20000 --only CANYON_2025,LONG_2024
+wrf-batch submit myfires --email you@buffalo.edu --only CANYON_2025,LONG_2024
 ```
 
 | Part | Meaning |
 | --- | --- |
 | `--email` | Where the notices for these fires go. Required every time |
-| `--budget` | The most core-hours the whole batch may use. Required the first time. Nothing is started that would go over it. To raise it later without adding fires: `wrf-batch budget myfires 40000` |
 | `--only` | Which fires to start (see below) |
 
 It prints the fires it added, with their rows, sizes and costs, and the job number of each one it started.
@@ -110,9 +109,9 @@ You can submit part of a sheet now and more later, from the same folder. Fires a
 | nothing, just show what would start | `--dry-run` | |
 
 ```bash
-wrf-batch submit myfires --email you@buffalo.edu --budget 20000 --rows 12,20-25
-wrf-batch submit myfires --email you@buffalo.edu --budget 400000 --status ready
-wrf-batch submit myfires --email you@buffalo.edu --budget 400000 --status ready --dry-run
+wrf-batch submit myfires --email you@buffalo.edu --rows 12,20-25
+wrf-batch submit myfires --email you@buffalo.edu --status ready
+wrf-batch submit myfires --email you@buffalo.edu --status ready --dry-run
 ```
 
 - With no choice given, every `ready` fire is submitted.
@@ -125,13 +124,32 @@ wrf-batch submit myfires --email you@buffalo.edu --budget 400000 --status ready 
 Normally each fire's weather files are removed once its inputs are made, to save room. To keep them for some fires, name those fires when you submit, or say `all`:
 
 ```bash
-wrf-batch submit myfires --email you@buffalo.edu --budget 20000 --only CANYON_2025,LONG_2024 --save-weather CANYON_2025
-wrf-batch submit myfires --email you@buffalo.edu --budget 400000 --status ready --save-weather all
+wrf-batch submit myfires --email you@buffalo.edu --only CANYON_2025,LONG_2024 --save-weather CANYON_2025
+wrf-batch submit myfires --email you@buffalo.edu --status ready --save-weather all
 ```
 
 Kept files are made read-only, and every one is checked against its recorded checksum before the fire goes on. Weather takes about 0.4 GB per simulated hour, so `all` on a large sheet needs a lot of room.
 
-After `submit` you can log out. Each fire moves through its steps by itself, at most 10 fires at a time.
+### How many run at once
+
+Up to 20 fires are in progress at the same time. The rest wait in the batch's queue, and each time a fire is done the next one starts by itself. Nothing else limits it: every fire you submit will run. To use a different number, add `--max-active`:
+
+```bash
+wrf-batch submit myfires --email you@buffalo.edu --status ready --max-active 5
+```
+
+### Fewer emails
+
+By default you get a message for everything: each of a fire's three jobs starting, ending or failing. To get less, add `--mail`:
+
+| Add | You get |
+| --- | --- |
+| nothing | everything (the same as `--mail ALL`) |
+| `--mail END,FAIL` | a message when a job ends or fails |
+| `--mail FAIL` | a message only when a job fails |
+| `--mail NONE` | no mail |
+
+After `submit` you can log out. Each fire moves through its steps by itself.
 
 ## 4. Follow it
 
@@ -140,7 +158,7 @@ wrf-batch status myfires
 ```
 
 ```text
-Batch myfires   2026-12-21 14:02   budget 4,410 of 20,000 core-hours committed or used
+Batch myfires   2026-12-21 14:02   4,410 core-hours used or set aside so far
   done: 1, running: 1
 
 FIRE          STAGE                       STATE    JOB       REACHED      DONE GATES                CORE-H  NOTE
@@ -196,19 +214,19 @@ wrf-batch retry myfires CANYON_2025
 wrf-batch retry myfires --status failed
 ```
 
-The first cancels one fire, the second the whole batch; output written so far is kept. `retry` starts a stopped or failed fire again at the step where it stopped. With `--status failed` (or `held`, or `stopped`) it does that for every fire in that state.
+The first cancels one fire, the second the whole batch; output written so far is kept. `retry` starts a stopped or failed fire again at the step where it stopped. With `--status failed` (or `stopped`) it does that for every fire in that state.
 
 ## All the commands
 
 | To | Type |
 | --- | --- |
 | check a sheet and see the cost | `wrf-batch plan NAME` (the sheet is in `batches/NAME/`) |
-| start fires | `wrf-batch submit NAME --email YOU --budget CORE_HOURS` |
+| start fires | `wrf-batch submit NAME --email YOU` |
 | start only some | add `--only FIRE1,FIRE2`, `--rows 12,20-25` or `--status ready` |
 | keep some fires' weather | add `--save-weather FIRE1,FIRE2` or `--save-weather all` |
+| change how many run at once, or how much mail | add `--max-active 5`, `--mail END,FAIL` |
 | see every fire that has been submitted | `wrf-batch status NAME` (add `--all` for the rest) |
 | see all batches | `wrf-batch status` |
 | start a stopped fire's step again | `wrf-batch retry NAME FIRE` or `wrf-batch retry NAME --status failed` |
 | cancel one fire, or the whole batch | `wrf-batch stop NAME FIRE` or `wrf-batch stop NAME` |
-| see or raise the budget (adds no fire) | `wrf-batch budget NAME` or `wrf-batch budget NAME CORE_HOURS` |
 | see the settings | `wrf-batch settings NAME` |

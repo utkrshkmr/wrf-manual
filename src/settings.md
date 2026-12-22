@@ -27,7 +27,7 @@ Settings apply to fires that have not started. A fire that has started keeps the
 | --- | --- | --- |
 | `max_sim_hours` | 72 | You want every fire's first day only (`24`), or two days (`48`). This is the biggest lever on cost: 24 instead of 72 cuts the Tier A sheet's cost and output to roughly a third |
 | `history_minutes` | 15 | Output is taking too much room: `30` halves it |
-| `max_active` | 10 | You want fewer of your jobs in the queue at once, or more |
+| `max_active` | 20 | You want fewer fires in progress at once, or more. `--max-active` on `submit` does the same for one batch |
 | `max_fire_cells` | 811 | A very large fire is blocked and you accept the cost of a larger area |
 | `extent_factor` | 2.0 | Fires keep stopping at the edge of their area (raise it), or the areas are wastefully large (lower it). An extent in the sheet is better than either |
 | `constraint`, `cores_per_node` | `SAPPHIRE-RAPIDS-IB`, 64 | You want another node type: `ICE-LAKE-IB` with 56, or `CASCADE-LAKE-IB` with 40. Set both, and `cost_a_us` to 169 or 207 |

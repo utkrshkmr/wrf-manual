@@ -39,13 +39,7 @@ You should see a list of batches, or the line `no batches yet`.
 
 ## Emails
 
-Each time you submit fires you give an address with `--email`, and the cluster writes to it when a fire's simulation ends or fails. To change how much mail you get:
-
-```bash
-wrf-me --mail ALL
-wrf-me --mail NONE
-wrf-me --mail END,FAIL
-```
+Each time you submit fires you give an address with `--email`. The cluster writes to it when each job of a fire starts, ends or fails. [Run a sheet of fires](batch.html#3-submit) shows how to get fewer messages.
 
 ## Next
 

@@ -11,14 +11,13 @@ wrf-batch status myfires
 ```
 
 ```text
-Batch myfires   2026-12-21 14:02   budget 9,120 of 20,000 core-hours committed or used
-  done: 1, failed: 1, held: 1, running: 1, waiting: 1
+Batch myfires   2026-12-21 14:02   4,360 core-hours used or set aside so far
+  done: 1, failed: 1, running: 1, waiting: 1
 
 FIRE            STAGE                        STATE    JOB       REACHED      DONE GATES                CORE-H  NOTE
 LONG_2024       X simulation                 done     26950098  07-17 00:00  100% A:P B:P C:P D:P E:P   2,145  finished
 CANYON_2025     X simulation                 running  26950112  08-08 06:15   41% A:P B:P C:P D:P E:-   2,204
 CRANSTON_2018   W weather and maps           failed   26950120  -              -  A:P B:F C:- D:- E:-      11  weather and map files failed their checks: B02_fuel_agreement: ...
-EATON_2025      X simulation                 held     -         -              -  A:P B:P C:P D:P E:-     139  the next job needs 14,720 core-hours; the batch has 6,300 left ...
 BRIDGE_2024     -                            waiting  -         -              -  -                         -  in the queue
 ```
 
@@ -57,10 +56,9 @@ The same table is kept up to date in a file, which you can open without running 
 | State | Meaning | Do you need to do anything? |
 | --- | --- | --- |
 | `ready`, `review`, `blocked` | In the plan, not submitted | `submit` it, or fix the sheet ([blocked and review](sheet.html#when-a-row-is-blocked-or-set-aside-for-review)) |
-| `waiting` | Submitted, not started yet: the batch is at its limit of fires in progress, or starting it would go over the budget | Only if the note says budget |
+| `waiting` | Submitted, not started yet: 20 fires are already in progress. It starts by itself when one of them is done | No |
 | `pending` (or `queued`, when the cluster has not answered yet) | Its job is in the cluster's queue | No |
 | `running` | Its job is running | No |
-| `held` | The simulation was sized from the test run and would take the batch over its budget. Nothing was submitted | `wrf-batch budget myfires BIGGER_NUMBER`, then `wrf-batch retry myfires --status held` |
 | `failed` | A check failed or a job died. The note says which | Fix the cause, then `retry` |
 | `stopped` | You stopped it | `retry` to start it again |
 | `done` | The simulation ended and the final check passed. The note says whether it finished or stopped early because the fire reached the edge of its area | No |
@@ -78,8 +76,6 @@ It starts the step that stopped, not the whole fire, and a simulation continues 
 | Note | What happened | What to do |
 | --- | --- | --- |
 | weather could not be downloaded for N hours from the node this job ran on | The cluster node could not reach NOAA's archive, or the archive lacks those hours | `wrf-batch weather myfires --only FIRE` on the login node, then `wrf-batch retry myfires FIRE` |
-| would go over the budget | Starting this fire would exceed the budget | `wrf-batch budget myfires 40000` (your new, larger number) |
-| the next job needs N core-hours; the batch has M left | The test run showed the simulation costs more than the batch has left | Raise the budget as above, then `wrf-batch retry myfires --status held` |
 | weather and map files failed their checks: A… | The inputs are wrong on their own: missing hours, no fuel under the fire, ignition on water or bare ground | Read the check's sentence. An ignition on an unburnable cell usually means the coordinates are slightly off |
 | weather and map files failed their checks: B02_fuel_agreement | The fuel map that was built does not match LANDFIRE | A setup problem, not yours: tell whoever maintains the setup |
 | start files failed their checks: C… | The model's start files do not match the sheet's times or ignition point | A setup problem: report it with the fire's `gates/GATES.txt` |
@@ -97,7 +93,7 @@ Every fire's folder has the full story:
 /projects/academic/negarkhodoe/wrf/batches/myfires/fires/CRANSTON_2018/logs/
 ```
 
-To start every failed fire again in one go (or every `held` or `stopped` one):
+To start every failed fire again in one go (or every `stopped` one):
 
 ```bash
 wrf-batch retry myfires --status failed
@@ -118,4 +114,4 @@ Replace the sheet in the batch's folder and run `plan` again. Fires that have al
 
 ## Emails
 
-Notices go to the address you gave with `--email` when you submitted the fire: one when its simulation ends, one if it fails. The short preparation jobs do not send mail. To get more or fewer, set it once with `wrf-me --mail ALL`, `wrf-me --mail NONE` or `wrf-me --mail END,FAIL`.
+Notices go to the address you gave with `--email` when you submitted the fire. By default you get one whenever a job of the fire starts, ends or fails. For fewer, submit with `--mail END,FAIL`, `--mail FAIL` or `--mail NONE`.

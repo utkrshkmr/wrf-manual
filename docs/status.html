@@ -39,14 +39,13 @@
 <h2 id="the-status-table">The status table</h2>
 <pre><code class="language-bash">wrf-batch status myfires
 </code></pre>
-<pre><code class="language-text">Batch myfires   2026-12-21 14:02   budget 9,120 of 20,000 core-hours committed or used
-  done: 1, failed: 1, held: 1, running: 1, waiting: 1
+<pre><code class="language-text">Batch myfires   2026-12-21 14:02   4,360 core-hours used or set aside so far
+  done: 1, failed: 1, running: 1, waiting: 1
 
 FIRE            STAGE                        STATE    JOB       REACHED      DONE GATES                CORE-H  NOTE
 LONG_2024       X simulation                 done     26950098  07-17 00:00  100% A:P B:P C:P D:P E:P   2,145  finished
 CANYON_2025     X simulation                 running  26950112  08-08 06:15   41% A:P B:P C:P D:P E:-   2,204
 CRANSTON_2018   W weather and maps           failed   26950120  -              -  A:P B:F C:- D:- E:-      11  weather and map files failed their checks: B02_fuel_agreement: ...
-EATON_2025      X simulation                 held     -         -              -  A:P B:P C:P D:P E:-     139  the next job needs 14,720 core-hours; the batch has 6,300 left ...
 BRIDGE_2024     -                            waiting  -         -              -  -                         -  in the queue
 </code></pre>
 <div class="tbl"><table>
@@ -146,8 +145,8 @@ BRIDGE_2024     -                            waiting  -         -              -
 </tr>
 <tr>
 <td><code>waiting</code></td>
-<td>Submitted, not started yet: the batch is at its limit of fires in progress, or starting it would go over the budget</td>
-<td>Only if the note says budget</td>
+<td>Submitted, not started yet: 20 fires are already in progress. It starts by itself when one of them is done</td>
+<td>No</td>
 </tr>
 <tr>
 <td><code>pending</code> (or <code>queued</code>, when the cluster has not answered yet)</td>
@@ -158,11 +157,6 @@ BRIDGE_2024     -                            waiting  -         -              -
 <td><code>running</code></td>
 <td>Its job is running</td>
 <td>No</td>
-</tr>
-<tr>
-<td><code>held</code></td>
-<td>The simulation was sized from the test run and would take the batch over its budget. Nothing was submitted</td>
-<td><code>wrf-batch budget myfires BIGGER_NUMBER</code>, then <code>wrf-batch retry myfires --status held</code></td>
 </tr>
 <tr>
 <td><code>failed</code></td>
@@ -199,16 +193,6 @@ BRIDGE_2024     -                            waiting  -         -              -
 <td>weather could not be downloaded for N hours from the node this job ran on</td>
 <td>The cluster node could not reach NOAA's archive, or the archive lacks those hours</td>
 <td><code>wrf-batch weather myfires --only FIRE</code> on the login node, then <code>wrf-batch retry myfires FIRE</code></td>
-</tr>
-<tr>
-<td>would go over the budget</td>
-<td>Starting this fire would exceed the budget</td>
-<td><code>wrf-batch budget myfires 40000</code> (your new, larger number)</td>
-</tr>
-<tr>
-<td>the next job needs N core-hours; the batch has M left</td>
-<td>The test run showed the simulation costs more than the batch has left</td>
-<td>Raise the budget as above, then <code>wrf-batch retry myfires --status held</code></td>
 </tr>
 <tr>
 <td>weather and map files failed their checks: A…</td>
@@ -261,7 +245,7 @@ BRIDGE_2024     -                            waiting  -         -              -
 <pre><code class="language-text">/projects/academic/negarkhodoe/wrf/batches/myfires/fires/CRANSTON_2018/gates/GATES.txt
 /projects/academic/negarkhodoe/wrf/batches/myfires/fires/CRANSTON_2018/logs/
 </code></pre>
-<p>To start every failed fire again in one go (or every <code>held</code> or <code>stopped</code> one):</p>
+<p>To start every failed fire again in one go (or every <code>stopped</code> one):</p>
 <pre><code class="language-bash">wrf-batch retry myfires --status failed
 </code></pre>
 <h2 id="stopping">Stopping</h2>
@@ -272,7 +256,7 @@ wrf-batch stop myfires
 <h2 id="changing-the-sheet-after-some-fires-have-run">Changing the sheet after some fires have run</h2>
 <p>Replace the sheet in the batch's folder and run <code>plan</code> again. Fires that have already started keep their plan and their results; rows that are new or changed are planned afresh. Then <code>submit</code> again: only fires not yet in the queue are added.</p>
 <h2 id="emails">Emails</h2>
-<p>Notices go to the address you gave with <code>--email</code> when you submitted the fire: one when its simulation ends, one if it fails. The short preparation jobs do not send mail. To get more or fewer, set it once with <code>wrf-me --mail ALL</code>, <code>wrf-me --mail NONE</code> or <code>wrf-me --mail END,FAIL</code>.</p>
+<p>Notices go to the address you gave with <code>--email</code> when you submitted the fire. By default you get one whenever a job of the fire starts, ends or fails. For fewer, submit with <code>--mail END,FAIL</code>, <code>--mail FAIL</code> or <code>--mail NONE</code>.</p>
 <nav class="pager"><a class="prev" href="sheet.html"><small>Previous</small>What the sheet needs</a><a class="next" href="settings.html"><small>Next</small>Settings</a></nav>
 <footer class="foot">Checked against the WRF 4.6.0 and WPS 4.6 source. Built from <code>src/status.md</code>.</footer>
 </article>

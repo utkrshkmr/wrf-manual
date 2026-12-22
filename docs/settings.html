@@ -67,8 +67,8 @@ wrf-batch plan myfires --set max_sim_hours=24 --set history_minutes=30
 </tr>
 <tr>
 <td><code>max_active</code></td>
-<td>10</td>
-<td>You want fewer of your jobs in the queue at once, or more</td>
+<td>20</td>
+<td>You want fewer fires in progress at once, or more. <code>--max-active</code> on <code>submit</code> does the same for one batch</td>
 </tr>
 <tr>
 <td><code>max_fire_cells</code></td>
@@ -332,8 +332,8 @@ wrf-batch plan myfires --set max_sim_hours=24 --set history_minutes=30
 </tr>
 <tr>
 <td><code>max_active</code></td>
-<td><code>10</code></td>
-<td>Most fires in progress at once</td>
+<td><code>20</code></td>
+<td>Fires in progress at once; when one is done the next in the queue starts</td>
 </tr>
 <tr>
 <td><code>cost_a_us</code></td>
