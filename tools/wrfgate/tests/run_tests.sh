@@ -246,6 +246,19 @@ rm $FAKE_SLURM/stuck $P; go GOLF_2018
 ok "no predictions from Slurm: still races and finishes" "[ \$(st TA GOLF_2018 status) = done ] && [ \$(race GOLF_2018 \"len(r['copies'])\") -eq 3 ]"
 wrf-batch queue TA > "$T/work/qa.out" 2>&1; ok "queue shows the comparison" "grep -q 'Cascade Lake' $T/work/qa.out && grep -q 'started first' $T/work/qa.out && grep -q 'predicted, actual' $T/work/qa.out"
 
+echo "== 4g. a batch planned under an older release, before some settings existed"
+wrf-batch plan "$T/work/fires.csv" --name TO $SET --set keep_weather=0 > /dev/null 2>&1
+python3 - <<PY
+import json
+p = "$WRF_ROOT/batches/TO/plan.json"; d = json.load(open(p))
+for k in ("test_cores", "node_types", "race", "max_cost_ratio", "min_free_gb"):
+    d["conf"].pop(k, None)
+json.dump(d, open(p, "w"))
+PY
+wrf-batch submit TO --email c@buffalo.edu --only ALPHA_2024 > /dev/null 2>&1; wrf-batch stop TO > /dev/null 2>&1
+wrf-batch retry TO --status all > "$T/work/old.out" 2>&1; drain > /dev/null 2>&1; wrf-batch queue TO >> "$T/work/old.out" 2>&1
+ok "an old plan runs to the end under the new release" "[ \$(st TO ALPHA_2024 status) = done ] && ! grep -q Traceback $T/work/old.out"
+
 echo "== 5. the active queue, mail, stop, lost follower"
 wrf-batch plan "$T/work/fires.csv" --name T2 $SET --set max_active=20 > /dev/null 2>&1
 B2=$WRF_ROOT/batches/T2

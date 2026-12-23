@@ -135,7 +135,7 @@ def load_plan(name):
         for k in ("ignition", "start", "end"):
             if e.get(k):
                 e[k] = _dt.datetime.fromisoformat(e[k])
-    return d["conf"], d["fires"]
+    return dict(planner.DEFAULTS, **d["conf"]), d["fires"]
 
 
 def save_plan(name, cfg, fires, meta):
@@ -1584,8 +1584,8 @@ def pump(name):
             try:
                 jid = retry_one(types.SimpleNamespace(name=name, id=fid))
                 started.append((fid, jid)); active += 1 if jid else 0
-            except SystemExit as ex:
-                say(f"  {fid}: not started again: {ex}")
+            except (SystemExit, Exception) as ex:       # one fire's trouble must not keep the others from starting
+                say(f"  {fid}: not started again: {type(ex).__name__ + ': ' if not isinstance(ex, SystemExit) else ''}{ex}")
             b = budget(name); b["retry_queue"] = list(again); save_budget(name, b)
         for fid in b.get("queue", []):
             if active >= limit_active:
