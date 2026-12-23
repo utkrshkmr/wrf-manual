@@ -327,6 +327,11 @@ wrf-batch plan myfires --set max_sim_hours=24 --set history_minutes=30
 <td>1 keeps the output file of the 2-minute test run; 0 removes it once the test is checked</td>
 </tr>
 <tr>
+<td><code>test_cores</code></td>
+<td><code>16</code></td>
+<td>Cores for the start files and the test run, on part of a node of any type so it starts soon (32 or 48 for large fires); 0 = a whole node of the simulation's type</td>
+</tr>
+<tr>
 <td><code>smoke_minutes</code></td>
 <td><code>2</code></td>
 <td>Simulated minutes of the test run that measures the speed</td>

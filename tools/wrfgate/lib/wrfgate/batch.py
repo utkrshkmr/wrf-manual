@@ -663,7 +663,9 @@ def header(cfg, job, out, nodes=1, ntasks=1, hours=1.0, exclusive=False, mem=Non
         L += ["#SBATCH --exclusive", "#SBATCH --mem=0"]
     elif mem:
         L.append(f"#SBATCH --mem={mem}")
-    if constraint and cfg.get("constraint"):
+    if isinstance(constraint, str):
+        L.append(f'#SBATCH --constraint="{constraint}"')
+    elif constraint and cfg.get("constraint"):
         L.append(f"#SBATCH --constraint={cfg['constraint']}")
     p = person()
     email = email or p.get("EMAIL")
@@ -761,12 +763,29 @@ def submit_w(name, e, cfg, st):
     return submit_stage(name, e, cfg, st, "W", body, hours=hours, mem="64G")
 
 
+NODE_TYPES = {"SAPPHIRE-RAPIDS-IB": 114.0, "ICE-LAKE-IB": 169.0, "CASCADE-LAKE-IB": 207.0}     # cost of a column update, microseconds
+
+
+def test_ranks(e, cfg):
+    """Cores and memory for the start files and the two-minute test run. With test_cores > 0 it takes a part of a
+    node of any of the three types, so it starts in minutes; a whole node of the simulation's type can wait days."""
+    tc = int(cfg["test_cores"])
+    if tc <= 0:
+        return min(int(e["rank_cap"]), int(cfg["cores_per_node"])), None
+    big = max(int(v) for v in str(e.get("fire_cells", "217x217")).split("x"))
+    k = 1 if big <= 400 else (2 if big <= 600 else 3)
+    return max(1, min(int(e["rank_cap"]), tc * k)), f"{64 * 2 ** (k - 1)}G"
+
+
 def submit_p(name, e, cfg, st):
-    cores = int(cfg["cores_per_node"])
-    ranks = min(int(e["rank_cap"]), cores)
-    charge(name, e["id"], "P", cores * 2.0)
+    ranks, mem = test_ranks(e, cfg)
     body = f"python3 -m wrfgate.batch job-prep {name} {e['id']} --ranks {ranks}"
-    return submit_stage(name, e, cfg, st, "P", body, nodes=1, ntasks=ranks, hours=2.0, exclusive=True, constraint=True)
+    st["smoke_ranks"] = ranks
+    if mem is None:
+        charge(name, e["id"], "P", int(cfg["cores_per_node"]) * 2.0)
+        return submit_stage(name, e, cfg, st, "P", body, nodes=1, ntasks=ranks, hours=2.0, exclusive=True, constraint=True)
+    charge(name, e["id"], "P", ranks * 3.0)
+    return submit_stage(name, e, cfg, st, "P", body, nodes=1, ntasks=ranks, hours=3.0, mem=mem, constraint="|".join(NODE_TYPES))
 
 
 def latest_restart(run_dir):
@@ -789,7 +808,15 @@ def submit_x(name, e, cfg, st):
     begin = latest_restart(run) or e["start"]        # a later job, or a retry, resumes from the newest saved state
     steps = (e["end"] - begin).total_seconds() / cfg["time_step_s"]
     cap = min(int(e["rank_cap"]), int(ga.get("rank_cap", e["rank_cap"])))
-    s = planner.size_run(e["updates"], cap, steps, cfg, sps_meas=gd.get("seconds_per_step_d01"), ranks_meas=st.get("smoke_ranks"),
+    sps_meas = gd.get("seconds_per_step_d01")
+    try:                                           # the test ran on some node type; bring its speed to the simulation's node type
+        node = json.load(open(os.path.join(d, "smoke", "node.json")))
+        if sps_meas and node.get("cost_a"):
+            sps_meas = sps_meas * float(cfg["cost_a_us"]) / float(node["cost_a"])
+            st["smoke_node"] = node
+    except (OSError, ValueError):
+        pass
+    s = planner.size_run(e["updates"], cap, steps, cfg, sps_meas=sps_meas, ranks_meas=st.get("smoke_ranks"),
                          max_nodes=e["nodes"] if seg == 1 else st["sizing"]["nodes"])
     if seg > 1:                                    # keep the node count of the first job; only the time changes
         s["nodes"], s["ranks"] = st["sizing"]["nodes"], st["sizing"]["ranks"]
@@ -1065,6 +1092,22 @@ def _fail_note(d, text):
 
 
 # ---- inside the P job
+def node_type():
+    """Which of the cluster's node types this job is on, from the processor's name (Xeon x4xx Sapphire Rapids,
+    x3xx Ice Lake, x2xx Cascade Lake), and that type's cost of a column update."""
+    import socket
+    cpu = ""
+    try:
+        for line in open("/proc/cpuinfo"):
+            if line.startswith("model name"):
+                cpu = line.split(":", 1)[1].strip(); break
+    except OSError:
+        pass
+    m = re.search(r"\b(?:Platinum|Gold|Silver|Bronze)\s+\d(\d)\d\d", cpu)
+    typ = {"4": "SAPPHIRE-RAPIDS-IB", "3": "ICE-LAKE-IB", "2": "CASCADE-LAKE-IB"}.get(m.group(1) if m else "", "")
+    return dict(host=socket.gethostname(), cpu=cpu, type=typ, cost_a=NODE_TYPES.get(typ))
+
+
 def job_prep(a):
     from . import gate_c, gate_d
     cfg, fires = load_plan(a.name)
@@ -1097,6 +1140,9 @@ def job_prep(a):
     for f in glob.glob(os.path.join(smoke, "rsl.*")):
         os.remove(f)
     srun([_exe(smoke, "wrf.exe")], smoke, a.ranks, mpi=True)
+    node = node_type()
+    json.dump(node, open(os.path.join(smoke, "node.json"), "w"))
+    say(f"== test run on {node['host']}: {node['cpu']} ({node['type'] or 'type not recognised: speed used as measured'})")
     say("== gate D")
     rd = gate_d.run(smoke, gates)
     if rd != "FAIL" and not int(cfg["keep_test_output"]):
@@ -1191,7 +1237,7 @@ def advance(name, fid, job=None):
                 elif sd == "FAIL":
                     fail("the test run failed: " + "; ".join(fd_))
                 else:
-                    st["smoke_ranks"] = min(int(e["rank_cap"]), int(cfg["cores_per_node"]))
+                    st.setdefault("smoke_ranks", min(int(e["rank_cap"]), int(cfg["cores_per_node"])))
                     submit_x(a.name, e, cfg, st)
             elif stage == "X":
                 from . import gate_e
@@ -1575,7 +1621,7 @@ def cmd_retry(a):
     started = pump(a.name)
     b = budget(a.name)
     left = len(b.get("retry_queue", []))
-    info(f"{len(ids)} fires to start again; {len(ids) - left} started now, {left} wait for a free place "
+    info(f"{len(ids)} fires to start again; {len(started)} started now, {left} wait for a free place "
          f"(at most {b.get('max_active', cfg['max_active'])} fires in progress at once)")
 
 

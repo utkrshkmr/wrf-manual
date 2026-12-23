@@ -56,6 +56,7 @@ SETTINGS = [
     ("restart_minutes", 720, "simulated minutes between saved states to resume from"),
     ("keep_restarts", 2, "saved states kept per fire while it runs (older ones are removed; 0 keeps all)"),
     ("keep_test_output", 0, "1 keeps the output file of the 2-minute test run; 0 removes it once the test is checked"),
+    ("test_cores", 16, "cores for the start files and the test run, on part of a node of any type so it starts soon (32 or 48 for large fires); 0 = a whole node of the simulation's type"),
     ("smoke_minutes", 2, "simulated minutes of the test run that measures the speed"),
     ("min_free_gb", 50, "a simulation is not started unless its output fits with this many gigabytes to spare"),
     ("max_active", 20, "fires in progress at once; when one is done the next in the queue starts"),
