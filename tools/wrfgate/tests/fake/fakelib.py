@@ -69,10 +69,10 @@ def write_met_em(t, d, time, outdir="."):
                      "MAP_PROJ": 1, "TRUELAT1": float(vals(t, "truelat1")[0]), "TRUELAT2": float(vals(t, "truelat2")[0]), "STAND_LON": float(vals(t, "stand_lon")[0]),
                      "sr_x": max(sr, 1), "sr_y": max(sr, 1), "parent_grid_ratio": vals(t, "parent_grid_ratio", int)[d - 1],
                      "i_parent_start": vals(t, "i_parent_start", int)[d - 1], "j_parent_start": vals(t, "j_parent_start", int)[d - 1],
-                     "NUM_METGRID_LEVELS": 41}.items():      # no FLAG_NFUEL_CAT / FLAG_ZSF: the lab's GEOGRID.TBL does not ask for them
+                     }.items():      # no NUM_METGRID_LEVELS attribute either: real files have it only as a dimension      # no FLAG_NFUEL_CAT / FLAG_ZSF: the lab's GEOGRID.TBL does not ask for them
             nc.setncattr(k, v)
         nc.createDimension("Time", 1); nc.createDimension("south_north", ny); nc.createDimension("west_east", nx)
-        nc.createDimension("num_metgrid_levels", 3); nc.createDimension("z-dimension0021", 21)
+        nc.createDimension("num_metgrid_levels", 41); nc.createDimension("z-dimension0021", 21)
         z = np.zeros((ny, nx), "f4")
         if sr > 1:
             fla, flo, shape = fire_mesh_latlon_arrays(lat, lon, sr)
@@ -89,7 +89,7 @@ def write_met_em(t, d, time, outdir="."):
                 v[0] = full
             z = zsf.reshape(ny, sr, nx, sr).mean(axis=(1, 3)).astype("f4")
         for nm in FIELDS3:
-            nc.createVariable(nm, "f4", ("Time", "num_metgrid_levels", "south_north", "west_east"))[0] = 280.0
+            nc.createVariable(nm, "f4", ("Time", "num_metgrid_levels", "south_north", "west_east"), zlib=True, complevel=1, chunksizes=(1, 1, ny, nx))[0, 0] = 280.0
         for nm in FIELDS2:
             nc.createVariable(nm, "f4", ("Time", "south_north", "west_east"))[0] = 1.0
         nc.createVariable("HGT_M", "f4", ("Time", "south_north", "west_east"))[0] = z

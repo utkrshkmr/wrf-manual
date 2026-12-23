@@ -15,10 +15,11 @@ from .geo import haversine_km
 
 def ending(run_dir):
     txt = {p: open(p, errors="replace").read() for p in glob.glob(os.path.join(run_dir, "rsl.error.*"))}
-    if any("SUCCESS COMPLETE WRF" in t for t in txt.values()):
-        return "finished"
+    # WRF's message at the edge is "SUCCESS COMPLETE WRF. Fire has reached domain boundary.", so look for that first
     if any(re.search(r"reached domain boundary", t, re.I) for t in txt.values()):
         return "domain_edge"
+    if any("SUCCESS COMPLETE WRF" in t for t in txt.values()):
+        return "finished"
     if any(re.search(r"cfl|\bnan\b|segmentation fault|sigsegv|forrtl|fatal", t, re.I) for t in txt.values()):
         return "crash"
     return "killed_or_running"
@@ -56,10 +57,16 @@ def run(run_dir, record, out=None):
         g.facts["last_output"] = tl
         g.ok("E03_finite", not bad, f"no NaN or Inf in the last output ({tl})", f"non-finite values in {bad} at {tl}")
         if "TIGN_G" in d.variables and "FXLAT" in d.variables:
-            tign = np.asarray(d["TIGN_G"][-1]); fl, fo = np.asarray(d["FXLAT"][-1]), np.asarray(d["FXLONG"][-1])
-            area = np.asarray(d["FIRE_AREA"][-1]) if "FIRE_AREA" in d.variables else None
+            # the file's fire mesh has one coarse cell (sr fire cells) of zero padding at the north and east: leave it out
+            ny, nx = d.variables["TIGN_G"].shape[-2:]
+            if "south_north" in d.dimensions and "west_east" in d.dimensions:
+                ny, nx = min(ny, d.dimensions["south_north"].size * sr), min(nx, d.dimensions["west_east"].size * sr)
+            get = lambda v: np.asarray(d[v][-1])[:ny, :nx]
+            tign, fl, fo = get("TIGN_G"), get("FXLAT"), get("FXLONG")
+            area = get("FIRE_AREA") if "FIRE_AREA" in d.variables else None
             t_out = (parse_time(tl) - start).total_seconds()
-            burned = tign <= t_out
+            # WRF keeps TIGN_G at "now" in cells that have not ignited, so burning is read from the level function or fire area
+            burned = get("LFN") < 0 if "LFN" in d.variables else (area > 0 if area is not None else tign < t_out - 1)
             if g.ok("E04_burned", burned.any(), f"{int(burned.sum())} fire cells ignited by {tl}", "no fire cell has ignited"):
                 t_first = float(tign[burned].min())
                 ign = parse_time(rec["ignition_time"]); want = (ign - start).total_seconds()

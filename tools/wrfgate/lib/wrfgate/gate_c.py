@@ -55,8 +55,11 @@ def run(run_dir, input_dir, record, out=None):
             bad.append(f"d{d:02d} dx={v} vs inputs {a['DX']}")
     a1 = attrs(files[1][0][1])
     nml = col(nl, "num_metgrid_levels", 0)
-    if nml and int(nml) != int(a1.get("NUM_METGRID_LEVELS", -1)):
-        bad.append(f"num_metgrid_levels={nml} vs inputs {a1.get('NUM_METGRID_LEVELS')}")
+    from netCDF4 import Dataset as _Dm             # the level count is a dimension of the met_em file, not an attribute
+    with _Dm(files[1][0][1]) as _m:
+        nlev = _m.dimensions["num_metgrid_levels"].size if "num_metgrid_levels" in _m.dimensions else None
+    if nml and nlev is not None and int(nml) != nlev:
+        bad.append(f"num_metgrid_levels={nml} vs inputs {nlev}")
     g.ok("C05_geometry_matches", not bad, "domains, dx, fire ratio and level count match the inputs", f"mismatches: {bad}")
     # time window
     start, end = parse_time(rec["start"]), parse_time(rec["end"])

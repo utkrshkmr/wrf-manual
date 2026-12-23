@@ -37,19 +37,22 @@ minute = dt.timedelta(minutes=1)
 now_t, end_t, k = s, s + run, 0
 def out(tm):
     el = (tm - sim0).total_seconds()
-    tign = np.where(dist <= max(0.0, el - ign_s) * 0.05, ign_s + dist / 0.05, 1e9).astype("f4")     # 0.05 m/s spread
-    if mode == "edge":
-        tign[:4] = ign_s + 1800.0
+    # as real WRF writes it: unburnt cells carry "now", and the north and east 4 cells of the file are zero padding
+    on = (el > ign_s) & (dist <= max(0.0, el - ign_s) * 0.05 + 1)
+    tign = np.where(on, ign_s + dist / 0.05, el * (1 + 2.4e-7)).astype("f4")     # 0.05 m/s spread
+    if mode == "edge" and el > ign_s + 1800:
+        tign[:4] = ign_s + 1800.0; on[:4] = True
+    pad = lambda a: np.where((yy < ny - 4) & (xx < nx - 4), a, 0.0).astype("f4")
     for d in (1, 2):
         with Dataset(f"wrfout_d{d:02d}_{tm:%Y-%m-%d_%H:%M:%S}", "w") as nc:
             nc.setncattr("DX", dx2 * (9 if d == 1 else 1))
             nc.createDimension("Time", 1); char_times(nc, [tm])
-            nc.createDimension("y", 4); nc.createDimension("x", 4)
+            nc.createDimension("south_north", ny // 4 - 1); nc.createDimension("west_east", nx // 4 - 1)
             for v in ("U", "V", "T", "PSFC"):
-                nc.createVariable(v, "f4", ("Time", "y", "x"))[0] = 1.0
+                nc.createVariable(v, "f4", ("Time", "south_north", "west_east"))[0] = 1.0
             if d == 2:
                 nc.createDimension("fy", ny); nc.createDimension("fx", nx)
-                for nm, arr in (("TIGN_G", tign), ("FXLAT", fxlat), ("FXLONG", fxlon), ("FIRE_AREA", (tign <= el).astype("f4")), ("FGRNHFX", np.zeros((ny, nx)))):
+                for nm, arr in (("TIGN_G", pad(tign)), ("FXLAT", pad(fxlat)), ("FXLONG", pad(fxlon)), ("FIRE_AREA", pad(on)), ("LFN", pad(np.where(on, -1.0, 1.0))), ("FGRNHFX", np.zeros((ny, nx)))):
                     nc.createVariable(nm, "f4", ("Time", "fy", "fx"))[0] = arr
 if hist < 90000:
     out(now_t)
@@ -65,5 +68,5 @@ while now_t < end_t:
     if (now_t - s).total_seconds() / 3600 >= stop_h:
         log.close(); sys.exit(137)
     if mode == "edge" and (now_t - sim0).total_seconds() > ign_s + 3600:
-        log.write("crown fire reached domain boundary: stopping\n"); log.close(); sys.exit(1)
+        log.write("-------------- FATAL CALLED ---------------\nwrf: SUCCESS COMPLETE WRF. Fire has reached domain boundary.\n"); log.close(); sys.exit(1)
 log.write("d01 %s wrf: SUCCESS COMPLETE WRF\n" % now_t.strftime("%Y-%m-%d_%H:%M:%S"))
