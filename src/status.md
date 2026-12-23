@@ -63,6 +63,14 @@ The same table is kept up to date in a file, which you can open without running 
 | `stopped` | You stopped it | `retry` to start it again |
 | `done` | The simulation ended and the final check passed. The note says whether it finished or stopped early because the fire reached the edge of its area | No |
 
+## A fire that waits a long time
+
+```bash
+wrf-batch queue myfires
+```
+
+It shows, for each simulation, when each kind of node is expected to start it, how long it would run there and when it would be done. A fire has one copy waiting per kind of node; the first to start runs and the others are cancelled. You may get a "cancelled" email for those copies. That is normal.
+
 ## Starting a fire again
 
 ```bash

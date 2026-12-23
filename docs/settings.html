@@ -82,9 +82,14 @@ wrf-batch plan myfires --set max_sim_hours=24 --set history_minutes=30
 <td>Fires keep stopping at the edge of their area (raise it), or the areas are wastefully large (lower it). An extent in the sheet is better than either</td>
 </tr>
 <tr>
-<td><code>constraint</code>, <code>cores_per_node</code></td>
-<td><code>SAPPHIRE-RAPIDS-IB</code>, 64</td>
-<td>You want another node type: <code>ICE-LAKE-IB</code> with 56, or <code>CASCADE-LAKE-IB</code> with 40. Set both, and <code>cost_a_us</code> to 169 or 207</td>
+<td><code>node_types</code></td>
+<td>all three</td>
+<td>You want to rule out a kind of node: leave it out of the list. Each entry is type:cores:cost</td>
+</tr>
+<tr>
+<td><code>race</code></td>
+<td>1</td>
+<td>You want only the predicted best kind of node entered, not one copy per kind: <code>0</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -345,6 +350,21 @@ wrf-batch plan myfires --set max_sim_hours=24 --set history_minutes=30
 <td><code>max_active</code></td>
 <td><code>20</code></td>
 <td>Fires in progress at once; when one is done the next in the queue starts</td>
+</tr>
+<tr>
+<td><code>node_types</code></td>
+<td><code>SAPPHIRE-RAPIDS-IB:64:114,ICE-LAKE-IB:56:169,CASCADE-LAKE-IB:40:207</code></td>
+<td>Node types a simulation may use, as type:cores:cost; it goes where waiting plus running ends soonest</td>
+</tr>
+<tr>
+<td><code>race</code></td>
+<td><code>1</code></td>
+<td>1: one copy of a simulation is entered per node type and the first to start cancels the others; 0: only the predicted best</td>
+</tr>
+<tr>
+<td><code>max_cost_ratio</code></td>
+<td><code>2.0</code></td>
+<td>Node choices costing more than this many times the cheapest choice's core-hours are not considered</td>
 </tr>
 <tr>
 <td><code>cost_a_us</code></td>

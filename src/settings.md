@@ -30,7 +30,8 @@ Settings apply to fires that have not started. A fire that has started keeps the
 | `max_active` | 20 | You want fewer fires in progress at once, or more. `--max-active` on `submit` does the same for one batch |
 | `max_fire_cells` | 811 | A very large fire is blocked and you accept the cost of a larger area |
 | `extent_factor` | 2.0 | Fires keep stopping at the edge of their area (raise it), or the areas are wastefully large (lower it). An extent in the sheet is better than either |
-| `constraint`, `cores_per_node` | `SAPPHIRE-RAPIDS-IB`, 64 | You want another node type: `ICE-LAKE-IB` with 56, or `CASCADE-LAKE-IB` with 40. Set both, and `cost_a_us` to 169 or 207 |
+| `node_types` | all three | You want to rule out a kind of node: leave it out of the list. Each entry is type:cores:cost |
+| `race` | 1 | You want only the predicted best kind of node entered, not one copy per kind: `0` |
 
 One fire can also be given its own hours or fuel map in the sheet: see [the optional columns](sheet.html#optional-per-fire).
 

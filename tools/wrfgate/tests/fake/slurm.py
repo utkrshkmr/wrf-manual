@@ -33,9 +33,19 @@ def main():
         script = [a for a in args if not a.startswith("-")][-1]
         txt = open(script).read()
         h = dict(re.findall(r"^#SBATCH (-\w|--[\w-]+)[ =](\S+)", txt, re.M))
+        ntype = h.get("--constraint", "").strip('"')
+        if "--test-only" in args:                # FAKE predicted waits in hours per node type: $FAKE_SLURM/predict.json
+            import datetime
+            pr = os.path.join(SP, "predict.json")
+            pr = json.load(open(pr)) if os.path.exists(pr) else {}
+            if ntype not in pr:
+                print("allocation failure: Requested node configuration is not available", file=sys.stderr); sys.exit(1)
+            at = datetime.datetime.now() + datetime.timedelta(hours=pr[ntype])
+            print(f"sbatch: Job 999 to start at {at:%Y-%m-%dT%H:%M:%S} using 64 processors on nodes cpn-x in partition general-compute", file=sys.stderr)
+            sys.exit(0)
         dep = opt(args, "--dependency")
         jid = str(1000 + len(jobs))
-        jobs.append(dict(id=jid, script=script, dep=dep.split(":")[1] if dep else None, state="PENDING", name=h.get("-J", ""),
+        jobs.append(dict(id=jid, script=script, dep=dep.split(":")[1:] if dep else None, type=ntype, begin=opt(args, "--begin"), state="PENDING", name=h.get("-J", ""),
                          n=int(h.get("-n", 1)), N=int(h.get("-N", 1)), out=h.get("-o", "/dev/null").replace("%j", jid), time=h.get("-t", "")))
         save(jobs); print(jid)
     elif cmd == "squeue":
@@ -59,7 +69,11 @@ def main():
         while ran < limit:
             jobs = load()
             done = {j["id"]: j["state"] for j in jobs if j["state"] not in ("PENDING", "RUNNING")}
-            nxt = next((j for j in jobs if j["state"] == "PENDING" and (j["dep"] is None or j["dep"] in done)), None)
+            # node types in $FAKE_SLURM/stuck never start; a job with --begin starts only when nothing else can
+            sf = os.path.join(SP, "stuck")
+            stuck = open(sf).read().split() if os.path.exists(sf) else []
+            can = [j for j in jobs if j["state"] == "PENDING" and (j["dep"] is None or all(x in done for x in j["dep"])) and j["type"] not in stuck]
+            nxt = next(iter(sorted(can, key=lambda j: j["begin"] is not None)), None)
             if not nxt:
                 break
             nxt["state"] = "RUNNING"; save(jobs)

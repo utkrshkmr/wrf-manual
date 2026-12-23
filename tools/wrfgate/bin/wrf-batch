@@ -4,10 +4,11 @@
 #   wrf-batch plan NAME                                   check the sheet in batches/NAME and write the plan (runs nothing)
 #   wrf-batch submit NAME --email YOU                       start fires; choose with --only F1,F2  --rows 12,20-25  --status ready
 #   wrf-batch status NAME [--all]                           where every fire is
+#   wrf-batch queue NAME [FIRE]                            which node type each simulation goes to, and why
 #   wrf-batch retry NAME FIRE | --status failed             start a stopped step again
 #   wrf-batch stop NAME [FIRE] | weather NAME [--save FIRES|all] | settings [NAME]
 source "$(dirname "$(readlink -f "$0")")/../lib/wrfgate.sh"
-[[ $# -ge 1 ]] || { sed -n '2,8p' "$0"; exit 1; }
+[[ $# -ge 1 ]] || { sed -n '2,9p' "$0"; exit 1; }
 case $1 in
   plan|weather|submit|retry|stop) wg_need_person; wg_start ;;
 esac

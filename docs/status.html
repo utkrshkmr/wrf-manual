@@ -36,7 +36,7 @@
 <p class="kicker">While it runs</p>
 <h1>Follow it and fix what stops</h1>
 <p class="lead">One command shows every fire. A fire that stops says why in a sentence, and one command starts it again once the cause is fixed.</p>
-<nav class="toc"><b>On this page</b><ul><li><a href="#the-status-table">The status table</a></li><li><a href="#states">States</a></li><li><a href="#starting-a-fire-again">Starting a fire again</a></li><li><a href="#notes-you-may-see-and-what-to-do">Notes you may see, and what to do</a></li><li><a href="#stopping">Stopping</a></li><li><a href="#changing-the-sheet-after-some-fires-have-run">Changing the sheet after some fires have run</a></li><li><a href="#emails">Emails</a></li></ul></nav>
+<nav class="toc"><b>On this page</b><ul><li><a href="#the-status-table">The status table</a></li><li><a href="#states">States</a></li><li><a href="#a-fire-that-waits-a-long-time">A fire that waits a long time</a></li><li><a href="#starting-a-fire-again">Starting a fire again</a></li><li><a href="#notes-you-may-see-and-what-to-do">Notes you may see, and what to do</a></li><li><a href="#stopping">Stopping</a></li><li><a href="#changing-the-sheet-after-some-fires-have-run">Changing the sheet after some fires have run</a></li><li><a href="#emails">Emails</a></li></ul></nav>
 <h2 id="the-status-table">The status table</h2>
 <pre><code class="language-bash">wrf-batch status myfires
 </code></pre>
@@ -176,6 +176,10 @@ BRIDGE_2024     -                            waiting  -         -              -
 </tr>
 </tbody>
 </table></div>
+<h2 id="a-fire-that-waits-a-long-time">A fire that waits a long time</h2>
+<pre><code class="language-bash">wrf-batch queue myfires
+</code></pre>
+<p>It shows, for each simulation, when each kind of node is expected to start it, how long it would run there and when it would be done. A fire has one copy waiting per kind of node; the first to start runs and the others are cancelled. You may get a "cancelled" email for those copies. That is normal.</p>
 <h2 id="starting-a-fire-again">Starting a fire again</h2>
 <pre><code class="language-bash">wrf-batch retry myfires CRANSTON_2018
 </code></pre>

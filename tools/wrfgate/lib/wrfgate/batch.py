@@ -27,7 +27,7 @@ import sys
 import threading
 import time
 from .common import ROOT, RELEASE, ledger_append, read_record, write_record, get_namelist, set_namelist, split_assignments, sha256_file, now
-from . import sheet, hrrr
+from . import sheet, hrrr, nodes
 from . import plan as planner
 
 HOME = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -642,8 +642,36 @@ def cmd_weather(a):
 
 
 # ---------------------------------------------------------------- Slurm jobs
-def sbatch(script, after=None):
+def copies_of(st):
+    """Job numbers of all copies of the fire's current job (one, unless it is a race between node types)."""
+    return [str(j) for j in (st.get("copies") or [st.get("job")]) if j]
+
+
+def race_file(d, st):
+    return os.path.join(d, "logs", f"race_{st['race']}.json") if st.get("race") else None
+
+
+def winner(d, st):
+    """The copy that started and ran, from its claim file; None while none has."""
+    try:
+        return json.load(open(os.path.join(d, "logs", f"race_{st['race']}.claim")))
+    except (KeyError, OSError, ValueError):
+        return None
+
+
+def job_now(d, st, js):
+    """(job number, slurm_state entry) that stands for the fire: the copy that ran, else a live copy, else the first."""
+    w = winner(d, st)
+    ids = [str(w["job"])] if w else copies_of(st)
+    live = [j for j in ids if js.get(j, ("",))[0] in ACTIVE]
+    j = (live or ids or [str(st.get("job"))])[0]
+    return j, js.get(j)
+
+
+def sbatch(script, after=None, hold_h=0):
     cmd = ["sbatch", "--parsable"]
+    if hold_h:
+        cmd.append(f"--begin=now+{int(hold_h * 60)}minutes")
     if after:
         cmd += [f"--dependency=afterany:{after}", "--kill-on-invalid-dep=yes"]
     r = run_cmd(cmd + [script])
@@ -664,7 +692,7 @@ def header(cfg, job, out, nodes=1, ntasks=1, hours=1.0, exclusive=False, mem=Non
     elif mem:
         L.append(f"#SBATCH --mem={mem}")
     if isinstance(constraint, str):
-        L.append(f'#SBATCH --constraint="{constraint}"')
+        L.append(f'#SBATCH --constraint="{constraint}"' if "|" in constraint else f"#SBATCH --constraint={constraint}")
     elif constraint and cfg.get("constraint"):
         L.append(f"#SBATCH --constraint={cfg['constraint']}")
     p = person()
@@ -689,6 +717,8 @@ def submit_stage(name, e, cfg, st, stage, body, **hdr):
     hdr["mail"] = b_.get("mail", {}).get(e["id"], "ALL")       # every stage job sends mail; the small check jobs never do
     open(script, "w").write(header(cfg, f"w{stage}_{e['id']}"[:60], os.path.join(d, "logs", f"{tag}_%j.out"), **hdr) + body + "\n")
     jid = sbatch(script)
+    for k in ("copies", "race"):
+        st.pop(k, None)
     fol = os.path.join(d, "logs", f"{tag}_next.sbatch")
     open(fol, "w").write(header(cfg, f"wn_{e['id']}"[:60], os.path.join(d, "logs", f"{tag}_next_%j.out"), hours=1.0, mem="16G") +
                          f"python3 -m wrfgate.batch advance {name} {e['id']} --job {jid}\n")
@@ -700,6 +730,53 @@ def submit_stage(name, e, cfg, st, stage, body, **hdr):
     put_state(name, e["id"], st, event="submitted", stage=stage, status="queued", job=jid, follower=fid, detail="")
     log("batch_job", batch=name, fire=e["id"], stage=stage, job=jid, follower=fid, nodes=hdr.get("nodes", 1), ntasks=hdr.get("ntasks", 1), hours=hdr.get("hours", 1))
     return jid
+
+
+def submit_race(name, e, cfg, st, copies):
+    """Submit one copy of the simulation per node type, and one small job that follows when all of them have ended."""
+    d = fdir(name, e["id"])
+    race = f"{st['segment']}_{_dt.datetime.now():%m%d%H%M%S}"
+    b_ = budget(name)
+    email, mail = b_.get("email", {}).get(e["id"]), b_.get("mail", {}).get(e["id"], "ALL")
+    done, errs = [], []
+    try:
+        for k, o in enumerate(copies):
+            tag = f"X{race}" + (f"_{o['type'].split('-')[0]}" if k else "")
+            script = os.path.join(d, "logs", f"{tag}.sbatch")
+            h = header(cfg, f"wX_{e['id']}"[:60], os.path.join(d, "logs", f"{tag}_%j.out"), nodes=o["nodes"], ntasks=o["ranks"], hours=o["limit_h"],
+                       exclusive=True, constraint=o["type"], email=email, mail=mail)
+            open(script, "w").write(h + f"python3 -m wrfgate.batch job-run {name} {e['id']} --ranks {o['ranks']} --race {race}\n")
+            try:
+                o["job"] = sbatch(script, hold_h=o["hold_h"])
+                done.append(o)
+            except RuntimeError as ex:             # a limit on jobs per person, say: the copies already in are enough
+                errs.append(str(ex))
+        if not done:
+            raise RuntimeError(errs[0])
+        rf = os.path.join(d, "logs", f"race_{race}.json")
+        with open(rf + ".tmp", "w") as f:
+            json.dump(dict(submitted=f"{_dt.datetime.now():%Y-%m-%d %H:%M:%S}", copies=done, not_submitted=errs), f, indent=1)
+        os.replace(rf + ".tmp", rf)
+        fol = os.path.join(d, "logs", f"X{race}_next.sbatch")
+        open(fol, "w").write(header(cfg, f"wn_{e['id']}"[:60], os.path.join(d, "logs", f"X{race}_next_%j.out"), hours=1.0, mem="16G") +
+                             f"python3 -m wrfgate.batch advance {name} {e['id']} --job {done[0]['job']}\n")
+        fid = sbatch(fol, after=":".join(o["job"] for o in done))
+    except Exception:
+        for o in done:
+            run_cmd(["scancel", o["job"]])
+        raise
+    st.update(copies=[o["job"] for o in done], race=race)
+    put_state(name, e["id"], st, event="submitted", stage="X", status="queued", job=done[0]["job"], follower=fid, detail=race_note(done))
+    log("batch_race", batch=name, fire=e["id"], follower=fid, copies=[{k: (round(v, 2) if isinstance(v, float) else v) for k, v in o.items()} for o in done])
+    return done[0]["job"]
+
+
+def race_note(copies):
+    out = []
+    for o in copies:
+        w = "start unknown" if o.get("wait_h") is None else f"starts in ~{o['wait_h']:.0f} h"
+        out.append(f"{nodes.short(o['type'])} {o['nodes']}n {w}, runs {o['run_h']:.0f} h" + (" (held back)" if o["hold_h"] else ""))
+    return "first to start runs: " + "; ".join(out) if len(out) > 1 else out[0]
 
 
 def budget(name):
@@ -808,20 +885,20 @@ def submit_x(name, e, cfg, st):
     begin = latest_restart(run) or e["start"]        # a later job, or a retry, resumes from the newest saved state
     steps = (e["end"] - begin).total_seconds() / cfg["time_step_s"]
     cap = min(int(e["rank_cap"]), int(ga.get("rank_cap", e["rank_cap"])))
-    sps_meas = gd.get("seconds_per_step_d01")
-    try:                                           # the test ran on some node type; bring its speed to the simulation's node type
+    try:
         node = json.load(open(os.path.join(d, "smoke", "node.json")))
-        if sps_meas and node.get("cost_a"):
-            sps_meas = sps_meas * float(cfg["cost_a_us"]) / float(node["cost_a"])
-            st["smoke_node"] = node
     except (OSError, ValueError):
-        pass
-    s = planner.size_run(e["updates"], cap, steps, cfg, sps_meas=sps_meas, ranks_meas=st.get("smoke_ranks"),
-                         max_nodes=e["nodes"] if seg == 1 else st["sizing"]["nodes"])
-    if seg > 1:                                    # keep the node count of the first job; only the time changes
-        s["nodes"], s["ranks"] = st["sizing"]["nodes"], st["sizing"]["ranks"]
-    hours = float(min(cfg["wall_limit_h"], max(2, math.ceil(s["wall_h"]))))
-    cost = s["nodes"] * int(cfg["cores_per_node"]) * hours
+        node = {}
+    scale = nodes.speed_scale(e["updates"], cfg, gd.get("seconds_per_step_d01"), st.get("smoke_ranks"), node)
+    # a continuation keeps the rank count of the job before it; the node type is chosen afresh each time
+    cands = nodes.candidates(e["updates"], cap, steps, cfg, scale, ranks=st["sizing"]["ranks"] if seg > 1 and st.get("sizing") else None)
+    if not cands:
+        raise RuntimeError(f"no node type can finish this fire in {cfg['max_segments']} jobs of {cfg['wall_limit_h']} h; shorten it with Sim_Hours in the sheet")
+    copies = nodes.decide(cands, cfg, lambda o: nodes.ask_start(header(cfg, "wq", "/dev/null", nodes=o["nodes"], ntasks=o["ranks"], hours=o["limit_h"],
+                                                                      exclusive=True, constraint=o["type"])))
+    s = copies[0]
+    hours = s["limit_h"]
+    cost = s["core_h"]
     if seg == 1 and begin == e["start"]:          # room for this fire's output, beside what the fires already simulating will still write
         _, fires_ = load_plan(name)
         others = sum(x.get("est_output_gb", 0) for x in fires_ if x["id"] != e["id"]
@@ -854,12 +931,11 @@ def submit_x(name, e, cfg, st):
     rmin = int(cfg["restart_minutes"]) if int(cfg["max_segments"]) > 1 else None
     open(os.path.join(run, "namelist.input"), "w").write(namelist_input(e, cfg, start=begin, restart=begin != e["start"], restart_minutes=rmin))
     _fire_table(cfg, run)
-    st["sizing"] = dict(nodes=s["nodes"], ranks=s["ranks"], hours=hours, est_wall_h=round(s["wall_h"], 1), est_sps=round(s["sps"], 3),
+    st["sizing"] = dict(type=s["type"], nodes=s["nodes"], ranks=s["ranks"], hours=hours, est_wall_h=round(s["run_h"], 1), est_sps=round(s["sps"], 3),
                         from_step=str(begin), core_hours=cost)
     st["segment"] = seg
     st["segment_start"] = str(begin)
-    body = f"python3 -m wrfgate.batch job-run {name} {e['id']} --ranks {s['ranks']}"
-    return submit_stage(name, e, cfg, st, "X", body, nodes=s["nodes"], ntasks=s["ranks"], hours=hours, exclusive=True, constraint=True)
+    return submit_race(name, e, cfg, st, copies)
 
 
 def _fire_table(cfg, folder):
@@ -1152,10 +1228,44 @@ def job_prep(a):
 
 
 # ---- inside the X job
+def claim(base):
+    """In a race between node types: true if this copy is the first to start. It then cancels the other copies."""
+    me = str(os.environ.get("SLURM_JOB_ID", ""))
+    node = node_type()
+    try:
+        fd = os.open(base + ".claim", os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o664)
+        with os.fdopen(fd, "w") as f:
+            json.dump(dict(job=me, started=f"{_dt.datetime.now():%Y-%m-%d %H:%M:%S}", host=node["host"], cpu=node["cpu"]), f)
+    except FileExistsError:
+        for _ in range(10):
+            try:
+                if str(json.load(open(base + ".claim"))["job"]) == me:       # this same job, put back in the queue by Slurm
+                    return True
+                break
+            except ValueError:
+                time.sleep(1)
+        say("another copy of this simulation started first; this one ends here")
+        return False
+    for _ in range(60):                            # the list of copies is written just after the last one is submitted
+        if os.path.exists(base + ".json"):
+            break
+        time.sleep(2)
+    try:
+        others = [o["job"] for o in json.load(open(base + ".json"))["copies"] if str(o["job"]) != me]
+        if others:
+            run_cmd(["scancel"] + others)
+            say(f"first to start, on {node['host']}; cancelled the other copies: {', '.join(others)}")
+    except (OSError, ValueError):
+        pass                                       # a copy that starts later finds the claim and ends by itself
+    return True
+
+
 def job_run(a):
     cfg, fires = load_plan(a.name)
     run = os.path.join(fdir(a.name, a.id), "run")
     keep = int(cfg["keep_restarts"])
+    if a.race and not claim(os.path.join(fdir(a.name, a.id), "logs", f"race_{a.race}")):
+        return 0
     stop = threading.Event()
 
     def prune():
@@ -1211,7 +1321,12 @@ def advance(name, fid, job=None):
         if not st or (a.job and str(st.get("job")) != str(a.job)) or st.get("status") in ("done", "failed", "stopped", "held"):
             say("nothing to do"); return
         stage = st["stage"]
-        js = slurm_state([st.get("job")]).get(str(st.get("job")), ("UNKNOWN", None, None))
+        js = job_now(d, st, slurm_state(copies_of(st)))[1] or ("UNKNOWN", None, None)
+        w = winner(d, st) if stage == "X" else None
+        if w and race_file(d, st) and os.path.exists(race_file(d, st)):
+            won = next((o for o in json.load(open(race_file(d, st)))["copies"] if str(o["job"]) == str(w["job"])), None)
+            if won:
+                st["sizing"].update(type=won["type"], nodes=won["nodes"], ranks=won["ranks"], hours=won["limit_h"], est_wall_h=round(won["run_h"], 1))
         if js[1] and js[2]:
             charge(a.name, a.id, "X%d" % st["segment"] if stage == "X" else stage, js[1] * js[2] / 3600)
         fail = lambda why: (put_state(a.name, a.id, st, event="failed", status="failed", detail=why),
@@ -1277,8 +1392,9 @@ def heal(name):
         st = state(name, e["id"])
         if not st or st.get("status") != "queued":
             continue
-        js = slurm_state([st.get("job"), st.get("follower")])
-        both = [js.get(str(st.get(k))) for k in ("job", "follower")]
+        ids = copies_of(st) + [str(st.get("follower"))]
+        js = slurm_state(ids)
+        both = [js.get(j) for j in ids]
         if all(b and b[0] not in ACTIVE for b in both):
             say(f"{e['id']}: its jobs have ended but it was not moved on; doing that now")
             advance(name, e["id"], st.get("job")); n += 1
@@ -1507,7 +1623,7 @@ def write_status(name, show_all=False):
     cfg, fires = load_plan(name)
     b = budget(name)
     sts = {e["id"]: state(name, e["id"]) for e in fires}
-    js = slurm_state([s.get("job") for s in sts.values() if s and s.get("status") == "queued"])
+    js = slurm_state([j for s in sts.values() if s and s.get("status") == "queued" for j in copies_of(s)])
     L = [f"Batch {name}   {_dt.datetime.now():%Y-%m-%d %H:%M}   {spent(b):,.0f} core-hours used or set aside so far", ""]
     L.append(f"{'FIRE':<26} {'STAGE':<26} {'STATE':<10} {'JOB':<10} {'REACHED':<12} {'DONE':>5} {'GATES':<16} {'CORE-H':>8}  NOTE")
     count = {}
@@ -1532,7 +1648,14 @@ def write_status(name, show_all=False):
         if e["id"] in b.get("retry_queue", []):
             stt, s = "waiting", dict(s, detail="will be started again when a place is free")
         if stt == "queued":
-            stt = js.get(str(s.get("job")), ("queued",))[0].lower()
+            jid, js_ = job_now(d, s, js)
+            stt = (js_ or ("queued",))[0].lower()
+            s = dict(s, job=jid)
+            w = winner(d, s) if stage == "X" else None
+            if w and os.path.exists(race_file(d, s)):
+                o = next((o for o in json.load(open(race_file(d, s)))["copies"] if str(o["job"]) == str(w["job"])), None)
+                if o:
+                    s["detail"] = f"on {nodes.short(o['type'])}, {o['nodes']} node{'s' if o['nodes'] > 1 else ''}; about {o['run_h']:.0f} h from {w['started'][5:16]}"
         count[stt] = count.get(stt, 0) + 1
         gates = " ".join(f"{g}:{(gate_status(d, g)[0] or '-')[0]}" for g in "ABCDE")
         reached, pct = "-", "-"
@@ -1586,6 +1709,48 @@ def cmd_status(a):
         nxt(*hints)
 
 
+def cmd_queue(a):
+    """For every simulation submitted: each node type's predicted start, run time and finish, and what happened."""
+    cfg, fires = load_plan(a.name)
+    title(f"Node choice in batch {a.name}")
+    say("  A simulation goes to the node type where waiting plus running ends soonest. One copy is entered per type;")
+    say("  the first to start cancels the others. 'held' copies may only start if the predicted winner is late.")
+    say()
+    errs, shown = {}, 0
+    for e in fires:
+        d = fdir(a.name, e["id"])
+        for rf in sorted(glob.glob(os.path.join(d, "logs", "race_*.json"))):
+            r = json.load(open(rf))
+            try:
+                w = json.load(open(rf[:-5] + ".claim"))
+            except (OSError, ValueError):
+                w = None
+            t0 = _dt.datetime.strptime(r["submitted"], "%Y-%m-%d %H:%M:%S")
+            if w:
+                o = next((o for o in r["copies"] if str(o["job"]) == str(w["job"])), None)
+                if o and o.get("wait_h") is not None:
+                    act = (_dt.datetime.strptime(w["started"], "%Y-%m-%d %H:%M:%S") - t0).total_seconds() / 3600
+                    errs.setdefault(o["type"], []).append((o["wait_h"], act))
+            if a.id and e["id"] != a.id:
+                continue
+            shown += 1
+            say(c(f"  {e['id']}   entered {t0:%m-%d %H:%M}", "1"))
+            say(f"    {'NODE TYPE':<17} {'NODES':>5} {'STARTS':>12} {'WAIT h':>7} {'RUN h':>6} {'DONE BY':>12} {'CORE-H':>8}  JOB")
+            for o in r["copies"]:
+                hrs = lambda k: "?" if o.get(k) is None else f"{o[k]:.0f}"
+                at = lambda k: "?" if o.get(k) is None else f"{t0 + _dt.timedelta(hours=o[k]):%m-%d %H:%M}"
+                what = ("started first " + w["started"][5:16] if str(o["job"]) == str(w["job"]) else "cancelled") if w else \
+                       (f"held until {t0 + _dt.timedelta(hours=o['hold_h']):%m-%d %H:%M}" if o["hold_h"] else "waiting")
+                say(f"    {nodes.short(o['type']):<17} {o['nodes']:>5} {at('wait_h'):>12} {hrs('wait_h'):>7} {o['run_h']:>6.0f} {at('finish_h'):>12} {o['core_h']:>8,.0f}  {o['job']}  {what}")
+            say()
+    if not shown:
+        info("no simulation has been submitted yet; each one appears here once its test run has passed")
+    if errs:
+        say(c("  How good Slurm's predictions have been (hours waited: predicted, actual)", "1"))
+        for k, v in errs.items():
+            say(f"    {nodes.short(k):<17} " + ", ".join(f"{x:.0f}/{y:.0f}" for x, y in v[-12:]))
+
+
 def cmd_settings(a):
     cfg = planner.load_conf(os.path.join(ROOT, "batch.conf"), os.path.join(bdir(a.name), "batch.conf") if a.name else None)
     say("Settings (key = value). Lab-wide: %s/batch.conf. For one batch: wrf-batch plan SHEET --name N --set key=value" % ROOT)
@@ -1631,7 +1796,7 @@ def retry_one(a):
     st = state(a.name, a.id)
     if not e or not st:
         raise SystemExit(f"{a.id} has not been started in batch {a.name}")
-    if st["status"] == "queued" and slurm_state([st["job"]]).get(str(st["job"]), ("x",))[0] in ACTIVE:
+    if st["status"] == "queued" and any(v[0] in ACTIVE for v in slurm_state(copies_of(st)).values()):
         raise SystemExit(f"{a.id} still has job {st['job']} queued or running")
     log("batch_retry", batch=a.name, fire=a.id, stage=st["stage"])
     stage = st["stage"]
@@ -1687,7 +1852,7 @@ def cmd_stop(a):
     for fid in ids:
         st = state(a.name, fid)
         if st and st.get("status") == "queued":
-            for j in (st.get("follower"), st.get("job")):
+            for j in [st.get("follower")] + copies_of(st):
                 if j:
                     run_cmd(["scancel", str(j)])
             put_state(a.name, fid, st, event="stopped", status="stopped", detail="stopped by hand; start it again with wrf-batch retry")
@@ -1708,15 +1873,16 @@ def main(argv=None):
     p.add_argument("--include-review", action="store_true"); p.add_argument("--max-active", type=int); p.add_argument("--dry-run", action="store_true")
     p = sub.add_parser("status"); p.add_argument("name", nargs="?"); p.add_argument("--all", action="store_true")
     p = sub.add_parser("settings"); p.add_argument("name", nargs="?")
+    p = sub.add_parser("queue"); p.add_argument("name"); p.add_argument("id", nargs="?")
     p = sub.add_parser("check"); p.add_argument("--offline", action="store_true")
     p = sub.add_parser("retry"); p.add_argument("name"); p.add_argument("id", nargs="?"); p.add_argument("--status"); p.add_argument("--rebuild", action="store_true")
     p = sub.add_parser("stop"); p.add_argument("name"); p.add_argument("id", nargs="?")
     p = sub.add_parser("advance"); p.add_argument("name"); p.add_argument("id"); p.add_argument("--job")
     for n in ("job-wps", "job-prep", "job-run"):
-        p = sub.add_parser(n); p.add_argument("name"); p.add_argument("id"); p.add_argument("--ranks", type=int, default=1)
+        p = sub.add_parser(n); p.add_argument("name"); p.add_argument("id"); p.add_argument("--ranks", type=int, default=1); p.add_argument("--race", default="")
     a = ap.parse_args(argv)
     os.umask(0o002)                      # shared folders: what one person makes, the group can use
-    fn = {"plan": cmd_plan, "weather": cmd_weather, "submit": cmd_submit, "status": cmd_status, "settings": cmd_settings, "check": cmd_check, "retry": cmd_retry, "stop": cmd_stop,
+    fn = {"plan": cmd_plan, "weather": cmd_weather, "submit": cmd_submit, "status": cmd_status, "settings": cmd_settings, "queue": cmd_queue, "check": cmd_check, "retry": cmd_retry, "stop": cmd_stop,
           "advance": cmd_advance, "job-wps": job_wps, "job-prep": job_prep, "job-run": job_run}[a.cmd]
     rc = fn(a)
     sys.exit(rc or 0)

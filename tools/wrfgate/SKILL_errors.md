@@ -111,6 +111,7 @@ tail -40 /projects/academic/negarkhodoe/wrf/batches/NAME/fires/FIRE/logs/last_fa
 | `reached DATE after 3 jobs, the most allowed` | Three long jobs were not enough for this fire. Output so far is kept | `wrf-batch retry NAME FIRE` gives it one more job |
 | `its output failed the final check: E05` / `E06` | The fire did not start when or where the sheet says | Setup problem: send GATES.txt |
 | `its output failed the final check: E02` / `E03` | Output files are missing or hold bad numbers | Send GATES.txt |
+| `no node type can finish this fire` | Even the fastest choice needs more than three 72-hour jobs | Give the fire fewer hours with a `Sim_Hours` column, plan again, run it in a new batch |
 | `could not go on: …` | The tool itself hit an error moving the fire to its next step | Send the note. Then try `wrf-batch retry NAME FIRE` |
 | `could not be submitted: …` | The cluster refused the job (often a limit on jobs per person) | Wait; it is tried again when another fire finishes. If it stays: send the note |
 
@@ -131,6 +132,8 @@ wrf-batch retry NAME --status failed
 ```
 
 ## 5. Emails from the cluster
+
+A `CANCELLED` email for a `wX_` job is usually normal: each simulation is entered once per node type, and the first copy to start cancels the others. Check with `wrf-batch queue NAME`.
 
 Subjects look like `Slurm Job_id=123 Name=wX_CANYON_2025 Began` or `Ended … COMPLETED` or `Failed … FAILED`. The letter after `w` is the step: `W` weather and maps, `P` start files and test run, `X` the simulation. `FAILED`, `TIMEOUT` or `NODE_FAIL` in an email is not the final word: the tool reads the result a moment later, so look at `wrf-batch status NAME` and go by its NOTE.
 

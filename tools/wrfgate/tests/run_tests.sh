@@ -109,7 +109,7 @@ echo "== 3. outcomes"
 ok "Alpha done, all gates"            "[ \$(st T1 ALPHA_2024 status) = done ] && [ \$(gate T1 ALPHA_2024 A) != FAIL ] && [ \$(gate T1 ALPHA_2024 B) != FAIL ] && [ \$(gate T1 ALPHA_2024 C) != FAIL ] && [ \$(gate T1 ALPHA_2024 D) != FAIL ] && [ \$(gate T1 ALPHA_2024 E) = PASS ]"
 ok "cells without fuel data set to 99 and recorded" "grep -q 'had no fuel data' $B/fires/ALPHA_2024/logs/W_*[0-9].out && grep -q batch_fuel_filled $WRF_ROOT/ledger/commands.jsonl"
 ok "the test run takes part of a node of any type" "grep -q 'constraint=\"SAPPHIRE-RAPIDS-IB|ICE-LAKE-IB|CASCADE-LAKE-IB\"' $B/fires/ALPHA_2024/logs/P_*[0-9].sbatch && ! grep -q exclusive $B/fires/ALPHA_2024/logs/P_*[0-9].sbatch && grep -q -- '-n 16' $B/fires/ALPHA_2024/logs/P_*[0-9].sbatch && [ -f $B/fires/ALPHA_2024/smoke/node.json ]"
-ok "the simulation still takes whole nodes of its own type" "grep -q exclusive $B/fires/ALPHA_2024/logs/X1_*[0-9].sbatch && grep -q 'constraint=SAPPHIRE-RAPIDS-IB' $B/fires/ALPHA_2024/logs/X1_*[0-9].sbatch"
+ok "the simulation still takes whole nodes of its own type" "grep -q exclusive $B/fires/ALPHA_2024/logs/X1_*[0-9].sbatch && grep -q 'constraint=SAPPHIRE-RAPIDS-IB$' $B/fires/ALPHA_2024/logs/X1_*[0-9].sbatch"
 ok "Alpha ran in one job"             "[ \$(st T1 ALPHA_2024 segment) -eq 1 ]"
 ok "Alpha used the forecast file for the missing hour" "[ \$(ls $B/fires/ALPHA_2024/inputs/met_em.d01.* | wc -l) -eq 10 ] && [ \$(ls $B/fires/ALPHA_2024/inputs/met_em.d02.* | wc -l) -eq 1 ]"
 ok "inputs locked read-only"          "[ ! -w $B/fires/ALPHA_2024/inputs/MANIFEST.txt ] || [ \$(id -u) -eq 0 ]"
@@ -228,6 +228,23 @@ ok "retry of many fires keeps to the limit of fires at once" "[ \$(python3 -c \"
 wrf-batch submit T9 --email c@buffalo.edu --rows 4-6 > /dev/null 2>&1; drain > /dev/null 2>&1
 ok "and the rest follow by themselves" "[ \$(st T9 ALPHA_2024 status) = done ] && [ \$(st T9 BRAVO_2023 status) = done ] && [ \$(st T9 CHARLIE_2024 status) = done ]"
 weather 2024-07-10_18 2024-07-11_03
+
+echo "== 4f. node choice: waiting plus running"
+P=$FAKE_SLURM/predict.json
+race() { python3 -c "import json,glob; r=json.load(open(sorted(glob.glob('$WRF_ROOT/batches/TA/fires/$1/logs/race_*.json'))[-1])); print($2)"; }
+won()  { python3 -c "import json,glob; f=sorted(glob.glob('$WRF_ROOT/batches/TA/fires/$1/logs/race_*.json'))[-1]; r=json.load(open(f)); w=json.load(open(f[:-5]+'.claim')); print([o['type'] for o in r['copies'] if o['job']==w['job']][0])"; }
+wrf-batch plan "$T/work/fires.csv" --name TA $SET --set keep_weather=0 > /dev/null 2>&1
+go() { wrf-batch submit TA --email c@buffalo.edu --only $1 > /dev/null 2>&1; drain > /dev/null 2>&1; }
+echo '{"SAPPHIRE-RAPIDS-IB": 60, "ICE-LAKE-IB": 40, "CASCADE-LAKE-IB": 0.1}' > $P; go ALPHA_2024
+ok "long wait on the fast nodes: the slower type that starts now leads" "[ \$(race ALPHA_2024 \"r['copies'][0]['type']\") = CASCADE-LAKE-IB ] && [ \$(won ALPHA_2024) = CASCADE-LAKE-IB ] && [ \$(st TA ALPHA_2024 status) = done ]"
+ok "the other copies were cancelled, none ran" "python3 -c \"import json; j={x['id']:x['state'] for x in json.load(open('$FAKE_SLURM/jobs.json'))}; import glob; r=json.load(open(sorted(glob.glob('$WRF_ROOT/batches/TA/fires/ALPHA_2024/logs/race_*.json'))[-1])); s=[j[o['job']] for o in r['copies']]; assert s[0]=='COMPLETED' and set(s[1:])=={'CANCELLED'}, s\""
+echo '{"SAPPHIRE-RAPIDS-IB": 0.1, "ICE-LAKE-IB": 0.1, "CASCADE-LAKE-IB": 0.1}' > $P; go CHARLIE_2024
+ok "no wait anywhere: the fast nodes, slower ones held back" "[ \$(won CHARLIE_2024) = SAPPHIRE-RAPIDS-IB ] && [ \$(race CHARLIE_2024 \"all(o['hold_h']>0 for o in r['copies'][1:])\") = True ]"
+echo SAPPHIRE-RAPIDS-IB > $FAKE_SLURM/stuck; go DELTA_2024
+ok "prediction wrong, the fast nodes never come: a held copy runs instead" "[ \$(st TA DELTA_2024 status) = done ] && [ \$(won DELTA_2024) != SAPPHIRE-RAPIDS-IB ]"
+rm $FAKE_SLURM/stuck $P; go GOLF_2018
+ok "no predictions from Slurm: still races and finishes" "[ \$(st TA GOLF_2018 status) = done ] && [ \$(race GOLF_2018 \"len(r['copies'])\") -eq 3 ]"
+wrf-batch queue TA > "$T/work/qa.out" 2>&1; ok "queue shows the comparison" "grep -q 'Cascade Lake' $T/work/qa.out && grep -q 'started first' $T/work/qa.out && grep -q 'predicted, actual' $T/work/qa.out"
 
 echo "== 5. the active queue, mail, stop, lost follower"
 wrf-batch plan "$T/work/fires.csv" --name T2 $SET --set max_active=20 > /dev/null 2>&1

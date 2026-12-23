@@ -207,6 +207,8 @@ Columns: STAGE (`W` weather and maps, `P` start files and test run, `X` simulati
 
 Only submitted fires are listed (`--all` adds the rest). States: `waiting` (in the batch's queue until one of the 20 fires in progress is done), `pending`/`running` (on the cluster), `failed`, `stopped`, `done`.
 
+Each simulation is entered once per node type (up to three Slurm jobs named `wX_FIRE`); the first to start cancels the others. That is intended: never tell the user to cancel the &quot;duplicates&quot;. `wrf-batch queue NAME` shows each type's predicted start, run time and finish, and how good past predictions were. Use it when the user asks why a fire is waiting.
+
 ## Step 6: when a fire stops
 
 Read the NOTE. Then, as needed, ask for:

@@ -196,6 +196,12 @@ wrf-batch submit myfires --email you@buffalo.edu --status ready --save-weather a
 <p>Up to 20 fires are in progress at the same time. The rest wait in the batch's queue, and each time a fire is done the next one starts by itself. Nothing else limits it: every fire you submit will run. To use a different number, add <code>--max-active</code>:</p>
 <pre><code class="language-bash">wrf-batch submit myfires --email you@buffalo.edu --status ready --max-active 5
 </code></pre>
+<h3 id="which-nodes-a-fire-runs-on">Which nodes a fire runs on</h3>
+<p>The cluster has three kinds of node. The fastest often has the longest queue, so a slower one that is free now can finish first. For every simulation the tool asks the cluster when each kind could start, adds how long this fire would run on it, and picks the one that finishes soonest.</p>
+<p>Because waiting times change, it enters one copy per kind of node. The first copy to start runs, and it cancels the others, so a fire is never simulated twice. A slower kind that would finish later is held back, and only comes in if the predicted winner is late.</p>
+<p>To see the comparison for every fire:</p>
+<pre><code class="language-bash">wrf-batch queue myfires
+</code></pre>
 <h3 id="fewer-emails">Fewer emails</h3>
 <p>By default you get a message for everything: each of a fire's three jobs starting, ending or failing. To get less, add <code>--mail</code>:</p>
 <div class="tbl"><table>
@@ -336,6 +342,10 @@ wrf-batch retry myfires --status failed
 <tr>
 <td>cancel one fire, or the whole batch</td>
 <td><code>wrf-batch stop NAME FIRE</code> or <code>wrf-batch stop NAME</code></td>
+</tr>
+<tr>
+<td>see which nodes each fire goes to, and why</td>
+<td><code>wrf-batch queue NAME</code></td>
 </tr>
 <tr>
 <td>see the settings</td>
